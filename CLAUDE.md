@@ -4,9 +4,13 @@
 Internal tool for the Boca Socials agency: content approvals (internal review → client → approved → history), a client tracker, and a per-client portal. Clients: Lemon Daddy, Big Joe, Law Fellas, Lady Legal, Justice Legal, Reserve Jets, Dawn, InStride Surfaces.
 
 ## Stack
-- Static site today: one `index.html` (HTML + CSS + JS in one file), sample videos in `media/`.
-- Hosting: Netlify, deploys `main` automatically (`netlify.toml`, publish dir `.`).
-- Planned: Firebase (Auth for the team, Firestore for data, Storage for files). Client portal opened by a secret per-client link.
+- Front end: one `index.html` (HTML + CSS + JS in one file).
+- Data: Netlify Blobs (store `boca-ops`: `clients`, `items`, `tracker`) behind one function, `netlify/functions/api.mjs`, called at `/.netlify/functions/api`. No Firebase.
+- Team access: one shared password in the Netlify env var `TEAM_PASSWORD` (sent as `x-team-key`, kept in the browser after first entry). No per-person logins.
+- Clients: `/p/<token>` opens only their posts; they can only approve or request changes on posts sent to them. Internal notes (`chg_internal`) are never sent to clients.
+- Posts store links only (Google Drive / Canva / YouTube) and preview them in iframes; nothing is uploaded.
+- Hosting: Netlify deploys `main` automatically (`netlify.toml`, publish dir `.`).
+- Local check: `npm install`, `node tools/test-api.mjs` (function tests) and `TEAM_PASSWORD=test node tools/dev-server.mjs` (full site on :8888).
 
 ## Conventions
 - UI text is English (clients are US-based). Talk to the user in Portuguese, plain language, no jargon.

@@ -332,16 +332,8 @@ textarea{min-height:84px;resize:vertical}
 const DEFAULT_CLIENTS=[
  {id:'lemondaddy',name:'Lemon Daddy'},{id:'bigjoe',name:'Big Joe'},{id:'lawfellas',name:'Law Fellas'},
  {id:'ladylegal',name:'Lady Legal'},{id:'justicelegal',name:'Justice Legal'},{id:'reservejet',name:'Reserve Jets'},{id:'dawn',name:'Dawn'},{id:'instride',name:'InStride Surfaces'}];
-const CKEY='boca-clients-v1';
-let CLIENTS;
-try{CLIENTS=JSON.parse(localStorage.getItem(CKEY))}catch(e){}
-if(!Array.isArray(CLIENTS))CLIENTS=DEFAULT_CLIENTS.slice();
-const saveClients=()=>{try{localStorage.setItem(CKEY,JSON.stringify(CLIENTS))}catch(e){}};
-/* Each client gets a private code for their link, so links can't be guessed. */
-const newToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
-if(CLIENTS.some(c=>!c.token)){CLIENTS.forEach(c=>{if(!c.token)c.token=newToken()});saveClients()}
+let CLIENTS=[];
 const FORMATS=['Reel','Carousel','Post','Story','TikTok'];
-const KEY='boca-approvals-v8';
 const STAGES=[['internal','Internal review','var(--orange)'],['client','With client','var(--orange)'],['approved','Approved','var(--lime)'],['changes','Needs changes','var(--red)']];
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -395,11 +387,29 @@ function preview(it){
 window.PVFAIL=FAIL;
 const ARROW='<span class="arrow" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M4 2l5 5-5 5"/></svg></span>';
 
-function sample(){return []}
-let items;
-try{items=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!Array.isArray(items))items=sample();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}};
+let items=[];
+/* ---------- data (Netlify) ---------- */
+const API='/.netlify/functions/api';
+const PORTAL=location.pathname.match(/^\/p\/([\w-]+)/);
+let loaded=false,PORTAL_CLIENT=null;
+const getKey=()=>{try{return localStorage.getItem('boca-team-key')||''}catch(e){return ''}};
+const setKey=k=>{try{k?localStorage.setItem('boca-team-key',k):localStorage.removeItem('boca-team-key')}catch(e){}};
+async function api(op,data){
+  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json','x-team-key':getKey()},body:JSON.stringify(Object.assign({op},data||{}))});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){const err=new Error(j.error||('HTTP '+r.status));err.status=r.status;err.data=j;throw err}
+  return j;
+}
+function netErr(e){
+  if(e&&e.status===401){setKey('');loaded=false;renderLogin('Your team password changed. Please enter it again.');return}
+  toast('Couldn’t save. Check your connection and try again.');
+}
+function saveItem(it){
+  return api('upsertItem',{item:it}).then(r=>{Object.assign(it,r.item)}).catch(e=>{
+    if(e.status===409&&e.data&&e.data.item){const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=e.data.item;toast('Someone just updated this post. Showing the latest.');route();return}
+    netErr(e);
+  });
+}
 
 const $=id=>document.getElementById(id);
 const app=$('app'),toastEl=$('toast');
@@ -407,7 +417,6 @@ let st={client:'all',tab:'internal',open:null};
 const toast=t=>{toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),2400)};
 const cname=id=>(CLIENTS.find(c=>c.id===id)||{}).name||id;
 const clientLink=id=>{const c=CLIENTS.find(x=>x.id===id);return location.origin+'/p/'+(c?c.token:id)};
-const PORTAL=location.pathname.match(/^\/p\/([\w-]+)/);
 const byDate=(a,b)=>(a.date||'').localeCompare(b.date||'');
 const push=(it,t,text)=>it.log.push({t,at:Date.now(),text});
 
@@ -493,7 +502,7 @@ function renderAgency(){
       ${st.tab==='history'?histHTML(hist):list.length?`<div class="list">${list.map(rowHTML).join('')}</div>`:`<p class="empty">${empty}</p>`}
     </section></div>`;
   const hq=$('hq');if(hq)hq.addEventListener('input',e=>{st.q=e.target.value;const p=e.target.selectionStart;renderAgency();const n=$('hq');n.focus();n.setSelectionRange(p,p)});
-  $('proto').innerHTML='Until the database is connected, content is saved only in this browser.';
+  $('proto').innerHTML=lockBtn();
 }
 
 /* ---------- client ---------- */
@@ -536,7 +545,6 @@ const DLV=[['contentplan','Content plan'],['scripts','Scripts'],['shoot','Shoot'
 const DST={not_started:['Not started','#4a4a4a'],in_progress:['In progress','var(--orange)'],awaiting_approval:['Awaiting approval','#b18cff'],scheduled:['Scheduled','#4dabf7'],delivered:['Delivered','var(--lime)']};
 const VST={to_shoot:['To shoot','#4a4a4a'],to_edit:['To edit','var(--orange)'],in_production:['In production','#4dabf7'],delivered:['Delivered','var(--lime)']};
 const PACE={ahead:['Ahead','var(--lime)'],on_track:['On track','var(--lime)'],at_risk:['At risk','var(--orange)'],behind:['Behind','var(--red)']};
-const TKEY='boca-tracker-v2';
 const sunday=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const THISWK=iso(sunday(new Date()));
@@ -548,53 +556,9 @@ const MONTHS=['January','February','March','April','May','June','July','August',
 const mLabel=m=>{const[y,mm]=m.split('-');return MONTHS[+mm-1]+' '+y};
 const rng=(a,b)=>`${fmtDate(a)} – ${fmtDate(iso(addDays(new Date(a+'T12:00'),6)))}`;
 
-function trackerSample(){
-  const TITLES={lemondaddy:['How to ruin your Lemon Law refund, pt. 1','Lemon Law myths','Trend','Client story: the van'],bigjoe:['Smash burger close-up','Grill master intro','Late-night crowd','Combo reveal'],justicelegal:['After an accident: 3 steps','Testimonial teaser','Meet the team','Know your rights'],lawfellas:['Traffic stop rights','Office tour','Fellas react','Holiday hours'],ladylegal:['Divorce myths','Meet your attorney','Custody 101','Q&A Friday'],dawn:['Morning routine','Coffee ritual','Studio day','Night reset'],instride:['Floor install timelapse','Before & after','Material guide'],reservejet:['Inside the cabin','Empty-leg deals']};
-  const CFG={
-    lemondaddy:{pace:'ahead',pw:2,late:0,m:{contentplan:'delivered',scripts:'delivered',shoot:'scheduled',designs:'delivered',report:'not_started'},notes:{shoot:'Shoot on Dec 4.',designs:'Uploaded to Notion.'},mc:[1,0],
-      next:['Design post','Confirm Dec 4 shoot / Spanish-speaking talent','Review December posts awaiting approval','Prepare January videos marked To Edit'],
-      up:[[2,'Scripts sent; Jan–Feb design task done.'],[3,'Metricool: Dec 1–5 pending approval; Dec 6 draft.'],[3,'Shoot scheduled for Friday, Dec 4.']]},
-    bigjoe:{pace:'on_track',pw:2,late:2,m:{contentplan:'delivered',scripts:'delivered',shoot:'delivered',designs:'awaiting_approval',report:'not_started'},notes:{designs:'Sent Dec 2, waiting on owner.'},mc:[0,0],
-      next:['Edit 2 late videos','Follow up on design approval','Schedule December posts in Metricool'],up:[[1,'Designs sent for approval.'],[4,'Shoot done, footage in Drive.']]},
-    justicelegal:{pace:'at_risk',pw:2,late:3,m:{contentplan:'delivered',scripts:'in_progress',shoot:'not_started',designs:'in_progress',report:'not_started'},notes:{scripts:'4 of 8 written.'},mc:[0,0],
-      next:['Book December shoot','Finish scripts','Catch up on 3 late videos'],up:[[1,'Client asked to move shoot to next week.'],[5,'Content plan approved.']]},
-    lawfellas:{pace:'on_track',pw:2,late:0,m:{contentplan:'delivered',scripts:'delivered',shoot:'scheduled',designs:'delivered',report:'delivered'},notes:{shoot:'Dec 9 at the office.'},mc:[1,0],
-      next:['Prep shoot list for Dec 9'],up:[[2,'November report sent.'],[6,'Designs delivered.']]},
-    ladylegal:{pace:'on_track',pw:2,late:1,m:{contentplan:'delivered',scripts:'delivered',shoot:'delivered',designs:'awaiting_approval',report:'not_started'},notes:{},mc:[0,0],
-      next:['Edit Custody 101','Get carousel approved'],up:[[2,'Christmas post added to the calendar.']]},
-    dawn:{pace:'on_track',pw:3,late:0,m:{contentplan:'delivered',scripts:'delivered',shoot:'delivered',designs:'in_progress',report:'not_started'},notes:{},mc:[1,0],
-      next:['Deliver episode 2','Start January plan'],up:[[1,'Episode 1 approved.'],[4,'Series shot in one day.']]},
-    instride:{pace:'on_track',pw:3,late:0,m:{contentplan:'in_progress',scripts:'not_started',shoot:'not_started',designs:'not_started',report:'not_started'},notes:{contentplan:'Kickoff call done.'},mc:[0,0],
-      next:['Send December content plan'],up:[[2,'New client kickoff.']]},
-    reservejet:{pace:'on_track',pw:1,late:0,m:{contentplan:'delivered',scripts:'delivered',shoot:'not_started',designs:'delivered',report:'not_started'},notes:{},mc:[1,1],
-      next:['Confirm cabin shoot date'],up:[[3,'Empty-leg carousel live.']]}
-  };
-  const out={};
-  Object.entries(CFG).forEach(([id,c])=>{
-    const months={};months[CURM]={};DLV.forEach(([k])=>months[CURM][k]={status:c.m[k]||'not_started',note:(c.notes||{})[k]||''});
-    months[monthAdd(CURM,1)]={contentplan:{status:'delivered',note:''},scripts:{status:c.m.scripts==='delivered'?'in_progress':'not_started',note:''}};
-    months[monthAdd(CURM,-1)]={};DLV.forEach(([k])=>months[monthAdd(CURM,-1)][k]={status:'delivered',note:''});
-    const weeks=[];let lateLeft=c.late;const pool=TITLES[id];let ti=0;
-    for(let w=-3;w<=5;w++){
-      const start=iso(addDays(sunday(new Date()),w*7));const vids=[];
-      for(let k=0;k<c.pw;k++){
-        let stt=w<0?'delivered':w===0?(k===0?'delivered':'in_production'):w===1?'to_edit':'to_shoot';
-        if(w<0&&lateLeft>0&&k===c.pw-1){stt='to_edit';lateLeft--}
-        vids.push({id:uid(),title:pool[ti++%pool.length],status:stt});
-      }
-      if(w<0&&lateLeft>0&&c.pw>1){vids[0].status='to_edit';lateLeft--}
-      weeks.push({start,due:iso(addDays(new Date(start+'T12:00'),-3)),videos:vids});
-    }
-    const metricool={};if(c.mc[0])metricool[THISWK]=1;if(c.mc[1])metricool[NEXTWK]=1;
-    out[id]={pace:c.pace,perWeek:c.pw,months,weeks,metricool,next:c.next.map(t=>({id:uid(),text:t,done:0})),updates:c.up.map(([d,t])=>({id:uid(),date:plus(-d),text:t}))};
-  });
-  return out;
-}
-let TR;
-try{TR=JSON.parse(localStorage.getItem(TKEY))}catch(e){}
-if(!TR||typeof TR!=='object')TR=trackerSample();
-CLIENTS.forEach(c=>{if(!TR[c.id])TR[c.id]={pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]}});
-const tsave=()=>{try{localStorage.setItem(TKEY,JSON.stringify(TR))}catch(e){}};
+let TR={};
+const blankTR=()=>({pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]});
+const tsave=(id=st.client)=>{if(TR[id])api('saveTracker',{clientId:id,data:TR[id]}).catch(netErr)};
 const dget=(id,m,k)=>((TR[id].months[m]||{})[k])||{status:'not_started',note:''};
 const wkMonth=w=>iso(addDays(new Date(w.start+'T12:00'),3)).slice(0,7);
 const weeksIn=(id,m)=>TR[id].weeks.filter(w=>wkMonth(w)===m).sort((a,b)=>a.start.localeCompare(b.start));
@@ -614,7 +578,7 @@ function trackerStats(){
 
 function renderTracker(){
   document.documentElement.lang='en';nav('tracker');$('topR').innerHTML='';
-  $('proto').innerHTML='Prototype with sample tracker data, saved only in this browser. <button class="ghost" id="treset">Reset tracker sample</button>';
+  $('proto').innerHTML=lockBtn();
   st.tm=st.tm||CURM;
   const body=st.client==='all'?trackerBoard():trackerClient(st.client);
   app.innerHTML=`<div class="wrap agency">${railHTML('tracker')}<section>${body}</section></div>`;
@@ -684,7 +648,6 @@ document.addEventListener('click',e=>{
   if(e.target.closest('button')&&e.target.closest('button').dataset.client)return;
   const tr=e.target.closest('tr[data-client]');if(tr){st.client=tr.dataset.client;st.tm=CURM;renderTracker();scrollTo(0,0);return}
   const b=e.target.closest('button');if(!b)return;const d=b.dataset,T=TR[st.client];
-  if(b.id==='treset'){TR=trackerSample();tsave();renderTracker();toast('Tracker sample restored');return}
   if(d.tlist){st.tlist=st.tlist===d.tlist?null:d.tlist;renderTracker();return}
   if(d.tm!==undefined){st.tm=d.tm==='0'?CURM:monthAdd(st.tm,+d.tm);renderTracker();return}
   if(d.wk){st.wopen=st.wopen===d.wk?null:d.wk;renderTracker();return}
@@ -715,7 +678,8 @@ document.addEventListener('submit',e=>{
 
 function route(){
   const h=location.hash.slice(1);
-  if(PORTAL){const c=CLIENTS.find(x=>x.token===PORTAL[1]);renderClient(c?c.id:null,true);return}
+  if(PORTAL){renderClient(PORTAL_CLIENT,true);return}
+  if(!loaded)return;
   if(h.startsWith('c-'))renderClient(h.slice(2));else if(h==='tracker')renderTracker();else renderAgency();
 }
 
@@ -724,18 +688,25 @@ document.addEventListener('click',e=>{
   if(b.id==='new'){openForm();return}
   if(d.addclient){openClientForm(null);return}
   if(d.editclient){openClientForm(d.editclient);return}
-  if(b.id==='reset'){items=sample();save();route();toast('Sample restored');return}
+  if(b.id==='lock'){setKey('');loaded=false;renderLogin('');return}
   if(d.client){st.client=d.client;st.open=null;route();return}
   if(d.tab){st.tab=d.tab;st.open=null;renderAgency();return}
   if(d.car){const tr=b.closest('.pv').querySelector('.track');tr.scrollBy({left:tr.clientWidth*(+d.car),behavior:'smooth'});return}
-  if(d.notion){const it=items.find(i=>i.id===d.notion);if(it){it.notion=!it.notion;if(it.notion)push(it,'notion');save();toast(it.notion?'Added to Notion. Moved to History':'Unchecked');renderAgency()}return}
+  if(d.notion){const it=items.find(i=>i.id===d.notion);if(it){it.notion=!it.notion;if(it.notion)push(it,'notion');saveItem(it);toast(it.notion?'Added to Notion. Moved to History':'Unchecked');renderAgency()}return}
   if(d.toggle){st.open=st.open===d.toggle?null:d.toggle;renderAgency();return}
   if(d.ctab){renderClient.tab=d.ctab;route();return}
   if(d.copy){const t=clientLink(d.copy);try{navigator.clipboard.writeText(t).then(()=>toast('Link copied'),()=>toast(t))}catch(err){toast(t)}return}
   if(d.view){location.hash='c-'+d.view;return}
   const a=d.a;if(!a)return;
   const box=b.closest('[data-id]'),id=box.dataset.id,it=items.find(i=>i.id===id);if(!it)return;
-  const done=(msg)=>{save();st.open=null;toast(msg);route()};
+  if(PORTAL&&(a==='approve'||a==='send')){
+    let text='';if(a==='send'){const ta=box.querySelector('textarea');text=ta.value.trim();if(!text){ta.focus();return}}
+    b.disabled=true;
+    api('clientAction',{token:PORTAL[1],id,action:a==='approve'?'approve':'changes',text}).then(r=>{items=r.items;route();toast(a==='approve'?'Approved. Thanks!':'Sent. We’ll come back with a new version.')})
+      .catch(e=>{b.disabled=false;if(e.status===409){toast('This post was already updated.');loadPortal()}else toast('Couldn’t send. Please try again.')});
+    return;
+  }
+  const done=(msg)=>{saveItem(it);st.open=null;toast(msg);route()};
   if(a==='unarchive'){it.notion=0;it.approvedAt=Date.now();done('Moved back to Approved')}
   if(a==='okint'){it.status='client';it.seen=1;push(it,'ok_internal');done('Sent to '+cname(it.client))}
   if(a==='behalf'){it.status='approved';it.approvedAt=Date.now();push(it,'ok_behalf');done('Marked as approved')}
@@ -745,7 +716,7 @@ document.addEventListener('click',e=>{
   if(a==='send'){const ta=box.querySelector('textarea'),t=ta.value.trim();if(!t){ta.focus();return}it.status='changes';it.by=d.by;push(it,d.by==='client'?'chg_client':'chg_internal',t);done(d.by==='client'?'Sent. We’ll come back with a new version.':'Changes requested')}
   if(a==='newv'){box.innerHTML=`<div class="ask" style="flex:1 1 100%"><input type="url" aria-label="New link" placeholder="New link (leave empty to keep the same one)"><div class="acts"><button class="lime" data-a="savev">Send to internal review</button><button class="ghost" data-a="cancel">Cancel</button></div></div>`;box.querySelector('input').focus()}
   if(a==='savev'){const l=box.querySelector('input').value.trim();if(l)it.link=l;it.v=(it.v||1)+1;it.status='internal';it.log.push({t:'version',at:Date.now(),v:it.v});done('New version in internal review')}
-  if(a==='del'){if(d.sure){items=items.filter(i=>i.id!==id);done('Content deleted')}else{d.sure='1';b.textContent='Confirm delete';b.style.color='var(--red)'}}
+  if(a==='del'){if(d.sure){items=items.filter(i=>i.id!==id);api('deleteItem',{id}).catch(netErr);st.open=null;toast('Content deleted');route()}else{d.sure='1';b.textContent='Confirm delete';b.style.color='var(--red)'}}
 });
 
 const modal=$('modal'),form=$('form');
@@ -772,7 +743,7 @@ form.addEventListener('submit',e=>{
   const links=g('f-link').split(/\s+/).filter(Boolean);
   const it={id:uid(),client:g('f-client'),title:g('f-title'),format:g('f-format'),date:g('f-date'),link:links[0]||'',links,cap:g('f-cap'),status:skip?'client':'internal',v:1,log:[{t:'created',at:Date.now()}]};
   if(skip){it.seen=1;it.log.push({t:'sent',at:Date.now()})}
-  items.push(it);save();closeForm();st.client=it.client;st.tab=it.status;st.open=null;renderAgency();toast(skip?'Sent to '+cname(it.client):'Added to internal review');
+  items.push(it);saveItem(it);closeForm();st.client=it.client;st.tab=it.status;st.open=null;renderAgency();toast(skip?'Sent to '+cname(it.client):'Added to internal review');
 });
 
 document.addEventListener('scroll',e=>{const tr=e.target;if(!tr.classList||!tr.classList.contains('track'))return;
@@ -796,20 +767,58 @@ $('c-del').onclick=()=>{
   const b=$('c-del'),id=cEditing,c=CLIENTS.find(x=>x.id===id);if(!c)return;
   if(!b.dataset.sure){const n=items.filter(i=>i.client===id).length;b.dataset.sure='1';b.textContent='Yes, delete '+c.name;
     const w=$('c-warn');w.className='fp-msg warn';w.style.display='';w.textContent=`This removes ${c.name}, ${n} ${n===1?'post':'posts'} in Approvals and all tracker data. Their client link stops working. This can’t be undone.`;return}
-  CLIENTS=CLIENTS.filter(x=>x.id!==id);items=items.filter(i=>i.client!==id);delete TR[id];
-  saveClients();save();tsave();closeClientForm();st.client='all';route();toast(c.name+' deleted');
+  b.disabled=true;
+  api('deleteClient',{id}).then(()=>{CLIENTS=CLIENTS.filter(x=>x.id!==id);items=items.filter(i=>i.client!==id);delete TR[id];
+    closeClientForm();st.client='all';route();toast(c.name+' deleted')}).catch(netErr).finally(()=>{b.disabled=false});
 };
 cform.addEventListener('submit',e=>{
   e.preventDefault();const name=$('c-name').value.trim();if(!name)return;
   const dup=CLIENTS.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==cEditing);
   if(dup){const w=$('c-warn');w.className='fp-msg warn';w.style.display='';w.textContent='There is already a client called '+dup.name+'.';return}
-  if(cEditing){CLIENTS.find(x=>x.id===cEditing).name=name;toast('Client renamed')}
-  else{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)+'-'+Math.random().toString(36).slice(2,6);
-    CLIENTS.push({id,name,token:newToken()});TR[id]={pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]};tsave();st.client=id;toast(name+' added')}
-  saveClients();closeClientForm();route();
+  if(cEditing){const c=CLIENTS.find(x=>x.id===cEditing);c.name=name;api('upsertClient',{client:c}).catch(netErr);toast('Client renamed');closeClientForm();route();return}
+  const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)+'-'+Math.random().toString(36).slice(2,6);
+  api('upsertClient',{client:{id,name}}).then(r=>{CLIENTS.push(r.client);TR[id]=blankTR();tsave(id);st.client=id;closeClientForm();route();toast(name+' added')}).catch(netErr);
 });
+function lockBtn(){return `<button class="ghost" id="lock">Lock this device</button>`}
+function renderLogin(msg){
+  $('tnav').innerHTML='';$('topR').innerHTML='';$('proto').innerHTML='';
+  app.innerHTML=`<div class="cwrap" style="max-width:460px"><h1>Team <span>access</span></h1>
+    <p class="muted" style="margin:12px 0 18px">Enter the Boca Socials team password. You only need to do this once on this device.</p>
+    <form id="login" class="addf"><input type="password" id="lpw" placeholder="Team password" aria-label="Team password" autocomplete="current-password" required><button class="lime">Enter</button></form>
+    ${msg?`<p class="fp-msg warn" style="margin-top:10px">${esc(msg)}</p>`:''}</div>`;
+  $('lpw').focus();
+}
+function renderSetup(){
+  $('tnav').innerHTML='';$('topR').innerHTML='';$('proto').innerHTML='';
+  app.innerHTML=`<div class="cwrap" style="max-width:560px"><h1>Almost <span>ready</span></h1>
+    <p class="muted" style="margin-top:12px">The team password isn’t set yet. In Netlify, open this site → Site configuration → Environment variables, add <b>TEAM_PASSWORD</b> with the password you want, then go to Deploys → Trigger deploy.</p></div>`;
+}
+async function loadTeam(silent){
+  if(!silent)app.innerHTML='<p class="empty">Loading…</p>';
+  try{
+    const r=await api('load');
+    CLIENTS=r.clients||[];items=r.items||[];TR=r.tracker||{};
+    CLIENTS.forEach(c=>{if(!TR[c.id])TR[c.id]=blankTR()});
+    if(st.client!=='all'&&!CLIENTS.some(c=>c.id===st.client))st.client='all';
+    loaded=true;route();
+  }catch(e){
+    if(e.status===401){setKey('');loaded=false;renderLogin(silent?'':'That password didn’t work.')}
+    else if(e.status===503)renderSetup();
+    else if(!silent)app.innerHTML='<div class="cwrap"><h1>Can’t <span>connect</span></h1><p class="muted">Check your internet connection and reload the page.</p></div>';
+  }
+}
+async function loadPortal(){
+  app.innerHTML='<p class="empty">Loading…</p>';
+  try{const r=await api('portal',{token:PORTAL[1]});CLIENTS=[r.client];items=r.items;PORTAL_CLIENT=r.client.id}
+  catch(e){PORTAL_CLIENT=null;if(e.status!==404){app.innerHTML='<div class="cwrap"><h1>Can’t <span>connect</span></h1><p class="muted">Please check your internet connection and reload the page.</p></div>';return}}
+  route();
+}
+document.addEventListener('submit',e=>{if(e.target.id!=='login')return;e.preventDefault();const k=$('lpw').value;if(!k)return;setKey(k);loadTeam()});
+const busy=()=>document.hidden||document.querySelector('.modal.open,.ask,.row.open textarea')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+setInterval(()=>{if(!PORTAL&&loaded&&!busy())loadTeam(true)},45000);
+window.addEventListener('focus',()=>{if(!PORTAL&&loaded&&!busy())loadTeam(true)});
 window.addEventListener('hashchange',()=>{route();scrollTo(0,0)});
-route();
+if(PORTAL)loadPortal();else if(getKey())loadTeam();else renderLogin('');
 }
 </script>
 </body>
