@@ -32,6 +32,7 @@ const monday = (dateStr) => {
   return isoDay(d);
 };
 const addDays = (dateStr, n) => { const d = new Date(dateStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoDay(d); };
+const weekMonth = (w) => addDays(w.start, 3).slice(0, 7);
 const blankTracker = () => ({ pace: "on_track", perWeek: 2, months: {}, weeks: [], metricool: {}, next: [], updates: [] });
 class UserError extends Error {}
 const need = (cond, msg) => { if (!cond) throw new UserError(msg); };
@@ -242,75 +243,115 @@ const TOOLS = [
     },
   },
   {
+    name: "tracker_overview", title: "Tracker overview (all clients)",
+    description: "Client Tracker for every client in one month: status, videos per week, each deliverable's status and note, videos delivered vs planned, late videos, and Metricool this week and next week.",
+    inputSchema: S({ month: str("YYYY-MM (default: current month)") }), annotations: { readOnlyHint: true },
+    async run(a, d) {
+      const [clients, tracker] = await Promise.all([d.clients(), d.tracker()]); const m = a.month || isoDay(Date.now()).slice(0, 7);
+      const thisWeek = monday(), nextWeek = addDays(thisWeek, 7);
+      return {
+        month: m, this_week: thisWeek,
+        clients: clients.map((c) => {
+          const t = tracker[c.id] || blankTracker(); const vids = (t.weeks || []).filter((w) => weekMonth(w) === m).flatMap((w) => w.videos);
+          return {
+            client_id: c.id, name: c.name, status: t.pace, videos_per_week: t.perWeek,
+            deliverables: Object.fromEntries(DELIVERABLES.map((k) => [k, (t.months[m] || {})[k] || { status: "not_started", note: "" }])),
+            videos_delivered: vids.filter((v) => v.status === "delivered").length, videos_planned: vids.length,
+            late_videos: (t.weeks || []).filter((w) => w.start < thisWeek).flatMap((w) => w.videos.filter((v) => v.status !== "delivered").map((v) => ({ week_start: w.start, video_id: v.id, title: v.title, status: v.status }))),
+            metricool_this_week: !!t.metricool[thisWeek], metricool_next_week: !!t.metricool[nextWeek],
+            open_todos: (t.next || []).filter((n) => !n.done).length,
+          };
+        }),
+      };
+    },
+  },
+  {
     name: "get_tracker", title: "Get client tracker",
-    description: "A client's tracker for one month: status (pace), videos per week, deliverables (content plan, scripts, shoot, designs, report), video weeks with each video, Metricool scheduling, next-week to-dos and updates.",
-    inputSchema: S({ client_id: str("Client id or exact name"), month: str("YYYY-MM (default: current month)") }, ["client_id"]), annotations: { readOnlyHint: true },
+    description: "One client's full tracker: status, videos per week, deliverables for the month, every video week (with ids, due dates and each video), Metricool for every week on record, next-week to-dos and all updates (with ids). Use the ids with update_tracker.",
+    inputSchema: S({ client_id: str("Client id or exact name"), month: str("YYYY-MM for deliverables and video weeks (default: current month). Use \"all\" for every month.") }, ["client_id"]), annotations: { readOnlyHint: true },
     async run(a, d) {
       const [clients, tracker] = await Promise.all([d.clients(), d.tracker()]); const c = findClient(clients, a.client_id);
-      const t = tracker[c.id] || blankTracker(); const m = a.month || isoDay(Date.now()).slice(0, 7);
-      const weekMonth = (w) => addDays(w.start, 3).slice(0, 7);
+      const t = tracker[c.id] || blankTracker(); const m = a.month || isoDay(Date.now()).slice(0, 7); const all = m === "all";
+      const months = all ? Object.keys(t.months || {}).sort() : [m];
       return {
         client: c.name, client_id: c.id, month: m, status: t.pace, videos_per_week: t.perWeek,
-        deliverables: Object.fromEntries(DELIVERABLES.map((k) => [k, (t.months[m] || {})[k] || { status: "not_started", note: "" }])),
-        video_weeks: (t.weeks || []).filter((w) => weekMonth(w) === m).map((w) => ({ week_start: w.start, due: w.due, videos: w.videos.map((v) => ({ video_id: v.id, title: v.title, status: v.status })) })),
-        metricool: { this_week: { week_start: monday(), scheduled: !!t.metricool[monday()] }, next_week: { week_start: addDays(monday(), 7), scheduled: !!t.metricool[addDays(monday(), 7)] } },
+        deliverables: Object.fromEntries(months.map((mm) => [mm, Object.fromEntries(DELIVERABLES.map((k) => [k, (t.months[mm] || {})[k] || { status: "not_started", note: "" }]))])),
+        video_weeks: (t.weeks || []).filter((w) => all || weekMonth(w) === m).sort((x, y) => x.start.localeCompare(y.start))
+          .map((w) => ({ week_start: w.start, due: w.due, videos: w.videos.map((v) => ({ video_id: v.id, title: v.title, status: v.status })) })),
+        metricool: { this_week: monday(), weeks: Object.fromEntries(Object.entries(t.metricool || {}).sort().map(([k, v]) => [k, !!v])) },
         next_week_todos: (t.next || []).map((n) => ({ todo_id: n.id, text: n.text, done: !!n.done })),
-        updates: (t.updates || []).slice().sort((x, y) => y.date.localeCompare(x.date)),
+        updates: (t.updates || []).slice().sort((x, y) => y.date.localeCompare(x.date)).map((u) => ({ update_id: u.id, date: u.date, text: u.text })),
       };
     },
   },
   {
     name: "update_tracker", title: "Update client tracker",
     description: [
-      "Change a client's tracker. Send only what should change; several changes can go in one call.",
-      `status: ${PACE.join("/")}. deliverable: {month YYYY-MM, key ${DELIVERABLES.join("/")}, status ${DELIVERABLE_STATUS.join("/")}, note}.`,
-      `add_video_week: {week_start YYYY-MM-DD (any day; snaps to Monday), videos: number}. set_video: {week_start, video_id (omit to add a new video), title, status ${VIDEO_STATUS.join("/")}, remove}.`,
-      "metricool: {week_start, scheduled}. add_todo / complete_todo (todo_id) / reopen_todo / remove_todo. add_update: text for the updates feed.",
+      "Change anything in one client's Client Tracker. Send only what should change; many changes can go in one call (lists are fine).",
+      `status: ${PACE.join("/")}. videos_per_week.`,
+      `deliverables: list of {month YYYY-MM, key ${DELIVERABLES.join("/")}, status ${DELIVERABLE_STATUS.join("/")}, note}.`,
+      "add_video_weeks: list of {week_start YYYY-MM-DD (snaps to Monday), videos (count), due YYYY-MM-DD, titles (list)}. edit_video_weeks: list of {week_start, due}. remove_video_weeks: list of week_start.",
+      `videos: list of {week_start, video_id (omit to add a new one), title, status ${VIDEO_STATUS.join("/")}, remove}.`,
+      "metricool: list of {week_start, scheduled}.",
+      "todos: list of {todo_id (omit to add), text, done, remove}.",
+      "updates: list of {update_id (omit to add), text, date YYYY-MM-DD (default today), remove}.",
+      "Use get_tracker first to get ids.",
     ].join(" "),
     inputSchema: S({
       client_id: str("Client id or exact name"),
       status: str("Client status", { enum: PACE }), videos_per_week: { type: "integer", minimum: 0, maximum: 10 },
-      deliverable: S({ month: str("YYYY-MM"), key: str("Deliverable", { enum: DELIVERABLES }), status: str("Status", { enum: DELIVERABLE_STATUS }), note: str("Note") }, ["month", "key"]),
-      add_video_week: S({ week_start: str("YYYY-MM-DD"), videos: { type: "integer", minimum: 0, maximum: 10 } }, ["week_start"]),
-      set_video: S({ week_start: str("YYYY-MM-DD"), video_id: str("Video id; omit to add"), title: str("Title"), status: str("Status", { enum: VIDEO_STATUS }), remove: { type: "boolean" } }, ["week_start"]),
-      metricool: S({ week_start: str("YYYY-MM-DD"), scheduled: { type: "boolean" } }, ["week_start", "scheduled"]),
-      add_todo: str("New next-week to-do"), complete_todo: str("todo_id to mark done"), reopen_todo: str("todo_id to mark not done"), remove_todo: str("todo_id to remove"),
-      add_update: str("Update text for the client's updates feed"),
+      deliverables: { type: "array", items: S({ month: str("YYYY-MM"), key: str("Deliverable", { enum: DELIVERABLES }), status: str("Status", { enum: DELIVERABLE_STATUS }), note: str("Note") }, ["month", "key"]) },
+      add_video_weeks: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), videos: { type: "integer", minimum: 0, maximum: 10 }, due: str("YYYY-MM-DD"), titles: { type: "array", items: { type: "string" } } }, ["week_start"]) },
+      edit_video_weeks: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), due: str("YYYY-MM-DD") }, ["week_start", "due"]) },
+      remove_video_weeks: { type: "array", items: { type: "string" } },
+      videos: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), video_id: str("Video id; omit to add"), title: str("Title"), status: str("Status", { enum: VIDEO_STATUS }), remove: { type: "boolean" } }, ["week_start"]) },
+      metricool: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), scheduled: { type: "boolean" } }, ["week_start", "scheduled"]) },
+      todos: { type: "array", items: S({ todo_id: str("To-do id; omit to add"), text: str("Text"), done: { type: "boolean" }, remove: { type: "boolean" } }) },
+      updates: { type: "array", items: S({ update_id: str("Update id; omit to add"), text: str("Text"), date: str("YYYY-MM-DD"), remove: { type: "boolean" } }) },
     }, ["client_id"]),
     async run(a, d) {
       const [clients, tracker] = await Promise.all([d.clients(), d.tracker()]); const c = findClient(clients, a.client_id);
       const t = (tracker[c.id] = tracker[c.id] || blankTracker()); const done = [];
-      if (a.status) { need(PACE.includes(a.status), "Bad status"); t.pace = a.status; done.push("status"); }
-      if (a.videos_per_week != null) { t.perWeek = a.videos_per_week; done.push("videos per week"); }
-      if (a.deliverable) {
-        const { month, key, status, note } = a.deliverable; need(/^\d{4}-\d{2}$/.test(month), "month must be YYYY-MM"); need(DELIVERABLES.includes(key), "Bad deliverable");
-        const mo = (t.months[month] = t.months[month] || {}); const cur = mo[key] || { status: "not_started", note: "" };
-        if (status) { need(DELIVERABLE_STATUS.includes(status), "Bad deliverable status"); cur.status = status; }
-        if (note != null) cur.note = note; mo[key] = cur; done.push(`${key} ${month}`);
+      const date = (v, what) => { need(/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")), `${what} must be YYYY-MM-DD`); return v; };
+      const week = (ws) => { const start = monday(date(ws, "week_start")); const w = t.weeks.find((x) => x.start === start); need(w, `No video week starting ${start}. Add it first.`); return w; };
+      if (a.status) { need(PACE.includes(a.status), "Bad status"); t.pace = a.status; done.push("status → " + a.status); }
+      if (a.videos_per_week != null) { t.perWeek = a.videos_per_week; done.push("videos per week → " + a.videos_per_week); }
+      for (const x of a.deliverables || []) {
+        need(/^\d{4}-\d{2}$/.test(x.month || ""), "month must be YYYY-MM"); need(DELIVERABLES.includes(x.key), "Bad deliverable " + x.key);
+        const mo = (t.months[x.month] = t.months[x.month] || {}); const cur = mo[x.key] || { status: "not_started", note: "" };
+        if (x.status) { need(DELIVERABLE_STATUS.includes(x.status), "Bad deliverable status " + x.status); cur.status = x.status; }
+        if (x.note != null) cur.note = x.note; mo[x.key] = cur; done.push(`${x.key} ${x.month}`);
       }
-      if (a.add_video_week) {
-        const start = monday(a.add_video_week.week_start); need(!t.weeks.some((w) => w.start === start), `Week of ${start} already exists.`);
-        const n = a.add_video_week.videos ?? (t.perWeek || 1);
-        t.weeks.push({ start, due: addDays(start, -3), videos: Array.from({ length: n }, () => ({ id: rid(7), title: "", status: "to_shoot" })) });
-        done.push(`week of ${start}`);
+      for (const x of a.add_video_weeks || []) {
+        const start = monday(date(x.week_start, "week_start")); need(!t.weeks.some((w) => w.start === start), `Week of ${start} already exists.`);
+        const titles = x.titles || []; const n = Math.max(x.videos ?? (t.perWeek || 1), titles.length);
+        t.weeks.push({ start, due: x.due ? date(x.due, "due") : addDays(start, -3), videos: Array.from({ length: n }, (_, i) => ({ id: rid(7), title: titles[i] || "", status: "to_shoot" })) });
+        done.push(`week of ${start} added`);
       }
-      if (a.set_video) {
-        const start = monday(a.set_video.week_start); const w = t.weeks.find((x) => x.start === start); need(w, `No video week starting ${start}. Use add_video_week first.`);
-        const sv = a.set_video;
-        if (!sv.video_id) { w.videos.push({ id: rid(7), title: sv.title || "", status: sv.status || "to_shoot" }); done.push("video added"); }
-        else {
-          const v = w.videos.find((x) => x.id === sv.video_id); need(v, "No video with that id in that week.");
-          if (sv.remove) { w.videos = w.videos.filter((x) => x.id !== sv.video_id); done.push("video removed"); }
-          else { if (sv.title != null) v.title = sv.title; if (sv.status) { need(VIDEO_STATUS.includes(sv.status), "Bad video status"); v.status = sv.status; } done.push("video updated"); }
-        }
+      for (const x of a.edit_video_weeks || []) { const w = week(x.week_start); w.due = date(x.due, "due"); done.push(`week of ${w.start} due ${w.due}`); }
+      for (const ws of a.remove_video_weeks || []) { const w = week(ws); t.weeks = t.weeks.filter((y) => y !== w); done.push(`week of ${w.start} removed`); }
+      for (const x of a.videos || []) {
+        const w = week(x.week_start);
+        if (!x.video_id) { if (x.status) need(VIDEO_STATUS.includes(x.status), "Bad video status"); w.videos.push({ id: rid(7), title: x.title || "", status: x.status || "to_shoot" }); done.push("video added"); continue; }
+        const v = w.videos.find((y) => y.id === x.video_id); need(v, `No video ${x.video_id} in week of ${w.start}.`);
+        if (x.remove) { w.videos = w.videos.filter((y) => y !== v); done.push("video removed"); continue; }
+        if (x.title != null) v.title = x.title;
+        if (x.status) { need(VIDEO_STATUS.includes(x.status), "Bad video status"); v.status = x.status; }
+        done.push(`video "${v.title || v.id}" updated`);
       }
-      if (a.metricool) { const wk = monday(a.metricool.week_start); t.metricool[wk] = a.metricool.scheduled ? 1 : 0; done.push(`Metricool week of ${wk}`); }
-      if (a.add_todo) { t.next.push({ id: rid(7), text: String(a.add_todo), done: 0 }); done.push("to-do added"); }
-      const todo = (id) => { const n = t.next.find((x) => x.id === id); need(n, "No to-do with that id."); return n; };
-      if (a.complete_todo) { todo(a.complete_todo).done = 1; done.push("to-do done"); }
-      if (a.reopen_todo) { todo(a.reopen_todo).done = 0; done.push("to-do reopened"); }
-      if (a.remove_todo) { todo(a.remove_todo); t.next = t.next.filter((x) => x.id !== a.remove_todo); done.push("to-do removed"); }
-      if (a.add_update) { t.updates.push({ id: rid(7), date: isoDay(Date.now()), text: String(a.add_update) }); done.push("update added"); }
+      for (const x of a.metricool || []) { const wk = monday(date(x.week_start, "week_start")); t.metricool[wk] = x.scheduled ? 1 : 0; done.push(`Metricool week of ${wk}: ${x.scheduled ? "scheduled" : "to schedule"}`); }
+      for (const x of a.todos || []) {
+        if (!x.todo_id) { need(String(x.text || "").trim(), "text is required to add a to-do"); t.next.push({ id: rid(7), text: String(x.text).trim(), done: x.done ? 1 : 0 }); done.push("to-do added"); continue; }
+        const n = t.next.find((y) => y.id === x.todo_id); need(n, `No to-do ${x.todo_id}.`);
+        if (x.remove) { t.next = t.next.filter((y) => y !== n); done.push("to-do removed"); continue; }
+        if (x.text != null) n.text = String(x.text); if (x.done != null) n.done = x.done ? 1 : 0; done.push("to-do updated");
+      }
+      for (const x of a.updates || []) {
+        if (!x.update_id) { need(String(x.text || "").trim(), "text is required to add an update"); t.updates.push({ id: rid(7), date: x.date ? date(x.date, "date") : isoDay(Date.now()), text: String(x.text).trim() }); done.push("update added"); continue; }
+        const u = t.updates.find((y) => y.id === x.update_id); need(u, `No update ${x.update_id}.`);
+        if (x.remove) { t.updates = t.updates.filter((y) => y !== u); done.push("update removed"); continue; }
+        if (x.text != null) u.text = String(x.text); if (x.date) u.date = date(x.date, "date"); done.push("update edited");
+      }
       need(done.length, "Nothing to change.");
       await d.save("tracker", tracker);
       return { client: c.name, changed: done };

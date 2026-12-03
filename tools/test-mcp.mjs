@@ -62,15 +62,34 @@ assert.equal(ov.clients.find((c) => c.client_id === "bigjoe").history, 1);
 assert.equal((await call("list_posts", { stage: "history" })).data.length, 1);
 
 // tracker
-let t = await call("update_tracker", { client_id: "dawn", status: "at_risk", deliverable: { month: "2026-12", key: "shoot", status: "scheduled", note: "Dec 9" }, add_video_week: { week_start: "2026-12-09", videos: 2 }, add_todo: "Book studio", add_update: "Shoot moved", metricool: { week_start: "2026-12-07", scheduled: true } });
-assert.equal(t.error, null);
+let t = await call("update_tracker", { client_id: "dawn", status: "at_risk",
+  deliverables: [{ month: "2026-12", key: "shoot", status: "scheduled", note: "Dec 9" }, { month: "2026-12", key: "scripts", status: "delivered" }],
+  add_video_weeks: [{ week_start: "2026-12-09", videos: 2, titles: ["Ep 2"] }, { week_start: "2026-12-14", videos: 1 }],
+  todos: [{ text: "Book studio" }], updates: [{ text: "Shoot moved", date: "2026-12-01" }], metricool: [{ week_start: "2026-12-07", scheduled: true }] });
+assert.equal(t.error, null, t.error);
 let tr = (await call("get_tracker", { client_id: "dawn", month: "2026-12" })).data;
-assert.equal(tr.status, "at_risk"); assert.equal(tr.deliverables.shoot.status, "scheduled");
-assert.equal(tr.video_weeks[0].week_start, "2026-12-07"); assert.equal(tr.video_weeks[0].videos.length, 2);
+assert.equal(tr.status, "at_risk"); assert.equal(tr.deliverables["2026-12"].shoot.status, "scheduled"); assert.equal(tr.deliverables["2026-12"].scripts.status, "delivered");
+assert.equal(tr.video_weeks[0].week_start, "2026-12-07"); assert.equal(tr.video_weeks[0].videos.length, 2); assert.equal(tr.video_weeks[0].videos[0].title, "Ep 2");
+assert.equal(tr.metricool.weeks["2026-12-07"], true);
 const vid = tr.video_weeks[0].videos[0].video_id;
-await call("update_tracker", { client_id: "dawn", set_video: { week_start: "2026-12-07", video_id: vid, title: "Ep 2", status: "delivered" }, complete_todo: tr.next_week_todos[0].todo_id });
-tr = (await call("get_tracker", { client_id: "dawn", month: "2026-12" })).data;
-assert.equal(tr.video_weeks[0].videos[0].status, "delivered"); assert.equal(tr.next_week_todos[0].done, true);
+t = await call("update_tracker", { client_id: "dawn",
+  videos: [{ week_start: "2026-12-07", video_id: vid, status: "delivered" }, { week_start: "2026-12-07", title: "Bonus" }],
+  edit_video_weeks: [{ week_start: "2026-12-07", due: "2026-12-05" }], remove_video_weeks: ["2026-12-14"],
+  todos: [{ todo_id: tr.next_week_todos[0].todo_id, text: "Book studio B", done: true }],
+  updates: [{ update_id: tr.updates[0].update_id, text: "Shoot moved to Dec 9" }] });
+assert.equal(t.error, null, t.error);
+tr = (await call("get_tracker", { client_id: "dawn", month: "all" })).data;
+assert.equal(tr.video_weeks.length, 1); assert.equal(tr.video_weeks[0].due, "2026-12-05"); assert.equal(tr.video_weeks[0].videos.length, 3);
+assert.equal(tr.video_weeks[0].videos[0].status, "delivered");
+assert.equal(tr.next_week_todos[0].done, true); assert.equal(tr.next_week_todos[0].text, "Book studio B");
+assert.equal(tr.updates[0].text, "Shoot moved to Dec 9");
+await call("update_tracker", { client_id: "dawn", updates: [{ update_id: tr.updates[0].update_id, remove: true }], todos: [{ todo_id: tr.next_week_todos[0].todo_id, remove: true }] });
+tr = (await call("get_tracker", { client_id: "dawn" , month: "all"})).data;
+assert.equal(tr.updates.length, 0); assert.equal(tr.next_week_todos.length, 0);
+assert.ok((await call("update_tracker", { client_id: "dawn", videos: [{ week_start: "2027-05-03", title: "x" }] })).error);
+const tov = (await call("tracker_overview", { month: "2026-12" })).data;
+const dawn = tov.clients.find((c) => c.client_id === "dawn");
+assert.equal(dawn.videos_planned, 3); assert.equal(dawn.videos_delivered, 1); assert.equal(dawn.deliverables.shoot.status, "scheduled");
 
 // clients
 const nc = (await call("create_client", { name: "New Co" })).data;
