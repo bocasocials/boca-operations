@@ -229,6 +229,7 @@ textarea{min-height:84px;resize:vertical}
 .chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mut);margin:4px 0 8px}
 .chk input{width:18px;height:18px;accent-color:var(--lime)}
 .sheet .acts{justify-content:end;margin-top:8px}
+.cl.addcl{color:var(--mut);font-weight:500}.cl.addcl .av{background:transparent;border:1px dashed #444;color:var(--mut);font-size:16px}.cl.addcl:hover .av{border-color:var(--lime);color:var(--lime)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--lime);color:#000;font-weight:700;padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 .proto{text-align:center;font-size:12px;color:#555;padding:24px 16px 32px}
@@ -315,14 +316,27 @@ textarea{min-height:84px;resize:vertical}
     <div class="acts"><button type="button" id="f-cancel">Cancel</button><button class="lime" type="submit" id="f-go">Send to internal review</button></div>
   </form>
 </div>
+<div class="modal" id="cmodal" role="dialog" aria-modal="true" aria-labelledby="cmt">
+  <form class="sheet" id="cform" style="width:min(440px,100%)">
+    <h2 id="cmt">Add client</h2>
+    <label class="fld">Client name<input id="c-name" required placeholder="e.g. Big Joe"></label>
+    <div class="acts"><button type="button" class="ghost" id="c-del" style="margin-inline-end:auto;color:var(--red)">Delete client</button><button type="button" id="c-cancel">Cancel</button><button class="lime" type="submit">Save</button></div>
+    <p class="fp-msg" id="c-warn" style="display:none"></p>
+  </form>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <p class="proto" id="proto"></p>
 
 <script>
 {
-const CLIENTS=[
+const DEFAULT_CLIENTS=[
  {id:'lemondaddy',name:'Lemon Daddy'},{id:'bigjoe',name:'Big Joe'},{id:'lawfellas',name:'Law Fellas'},
  {id:'ladylegal',name:'Lady Legal'},{id:'justicelegal',name:'Justice Legal'},{id:'reservejet',name:'Reserve Jets'},{id:'dawn',name:'Dawn'},{id:'instride',name:'InStride Surfaces'}];
+const CKEY='boca-clients-v1';
+let CLIENTS;
+try{CLIENTS=JSON.parse(localStorage.getItem(CKEY))}catch(e){}
+if(!Array.isArray(CLIENTS))CLIENTS=DEFAULT_CLIENTS.slice();
+const saveClients=()=>{try{localStorage.setItem(CKEY,JSON.stringify(CLIENTS))}catch(e){}};
 const FORMATS=['Reel','Carousel','Post','Story','TikTok'];
 const KEY='boca-approvals-v8';
 const STAGES=[['internal','Internal review','var(--orange)'],['client','With client','var(--orange)'],['approved','Approved','var(--lime)'],['changes','Needs changes','var(--red)']];
@@ -451,7 +465,7 @@ function railHTML(mode){
   const rail=[{id:'all',name:'All clients'}].concat(CLIENTS).map(c=>`<button class="cl ${st.client===c.id?'on':''}" data-client="${c.id}"><span class="av">${c.id==='all'?'★':initials(c.name)}</span>${esc(c.name)}${badge(c)}</button>`).join('');
   const EYE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const portal=CLIENTS.map(c=>`<button class="cl pt" data-view="${c.id}"><span class="av">${EYE}</span>${esc(c.name)}<span class="go" aria-hidden="true">↗</span></button>`).join('');
-  return `<nav class="rail" aria-label="Clients"><div class="sec">Boca Socials Operations</div>${rail}<div class="sec two">Client Portal</div>${portal}</nav>`;
+  return `<nav class="rail" aria-label="Clients"><div class="sec">Boca Socials Operations</div>${rail}<button class="cl addcl" data-addclient="1"><span class="av">+</span>Add client</button><div class="sec two">Client Portal</div>${portal}</nav>`;
 }
 function renderAgency(){
   document.documentElement.lang='en';
@@ -469,7 +483,7 @@ function renderAgency(){
     ${railHTML('approvals')}
     <section>
       <div class="head"><h1>${sel?esc(cname(st.client)):'All clients'}</h1>
-        ${sel?`<button data-copy="${st.client}">Copy client link</button><button class="ghost" data-view="${st.client}">View as client ↗</button>`:''}
+        ${sel?`<button data-copy="${st.client}">Copy client link</button><button class="ghost" data-view="${st.client}">View as client ↗</button><button class="ghost" data-editclient="${st.client}">Edit client</button>`:''}
         <button class="histbtn ${st.tab==='history'?'on':''}" data-tab="${st.tab==='history'?'internal':'history'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History<span style="opacity:.6">${hist.length}</span></button></div>
       <div class="flow">${flow}</div>
       ${st.tab==='history'?histHTML(hist):list.length?`<div class="list">${list.map(rowHTML).join('')}</div>`:`<p class="empty">${empty}</p>`}
@@ -643,6 +657,7 @@ function trackerClient(id){
   const nx=T.next.map(n=>`<label class="todo ${n.done?'done':''}"><input type="checkbox" data-todo="${n.id}" ${n.done?'checked':''}><span>${esc(n.text)}</span><button class="ghost" data-tdel="${n.id}" aria-label="Remove">×</button></label>`).join('');
   const up=T.updates.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(u=>`<div><small>${fmtDate(u.date)}</small>${esc(u.text)}</div>`).join('');
   return `<div class="head"><span class="av big">${initials(c.name)}</span><h1>${esc(c.name)}</h1>
+      <button class="ghost" data-editclient="${id}">Edit client</button>
       ${sel(PACE,T.pace,'id="tpace" aria-label="Status"')}
       <label class="pw">${'<select id="tpw" class="ssel" style="--c:#555" aria-label="Videos per week">'+[0,1,2,3,4,5].map(n=>`<option value="${n}" ${n===T.perWeek?'selected':''}>${n} videos / week</option>`).join('')+'</select>'}</label></div>
     <div class="bhead" style="margin-top:18px">${monthNav()}<span class="muted small">${vids.filter(v=>v.status==='delivered').length} of ${vids.length} videos delivered this month</span></div>
@@ -701,6 +716,8 @@ function route(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(b.id==='new'){openForm();return}
+  if(d.addclient){openClientForm(null);return}
+  if(d.editclient){openClientForm(d.editclient);return}
   if(b.id==='reset'){items=sample();save();route();toast('Sample restored');return}
   if(d.client){st.client=d.client;st.open=null;route();return}
   if(d.tab){st.tab=d.tab;st.open=null;renderAgency();return}
@@ -726,7 +743,6 @@ document.addEventListener('click',e=>{
 });
 
 const modal=$('modal'),form=$('form');
-$('f-client').innerHTML=CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
 $('f-format').innerHTML=FORMATS.map(f=>`<option>${f}</option>`).join('');
 function formPreview(){
   const links=$('f-link').value.split(/\s+/).filter(Boolean),box=$('f-prev');
@@ -740,7 +756,7 @@ function formPreview(){
 let fpT;$('f-link').addEventListener('input',()=>{clearTimeout(fpT);fpT=setTimeout(formPreview,400)});
 $('f-format').addEventListener('change',formPreview);
 $('f-skip').onchange=e=>{$('f-go').textContent=e.target.checked?'Send to client':'Send to internal review'};
-function openForm(){form.reset();$('f-prev').innerHTML='';$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
+function openForm(){form.reset();$('f-client').innerHTML=CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');$('f-prev').innerHTML='';$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
 const closeForm=()=>modal.classList.remove('open');
 $('f-cancel').onclick=closeForm;
 modal.addEventListener('click',e=>{if(e.target===modal)closeForm()});
@@ -759,6 +775,33 @@ document.addEventListener('scroll',e=>{const tr=e.target;if(!tr.classList||!tr.c
   pv.querySelector('.prev').disabled=k===0;pv.querySelector('.next').disabled=k>=n-1},true);
 document.addEventListener('keydown',e=>{const tr=e.target;if(tr.classList&&tr.classList.contains('track')&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();tr.scrollBy({left:tr.clientWidth*(e.key==='ArrowRight'?1:-1),behavior:'smooth'})}});
 document.addEventListener('change',e=>{if(e.target.id==='pswitch'){renderClient.tab='review';location.hash='c-'+e.target.value}});
+const cmodal=$('cmodal'),cform=$('cform');let cEditing=null;
+function openClientForm(id){
+  cEditing=id;const c=CLIENTS.find(x=>x.id===id);
+  $('cmt').textContent=c?'Edit client':'Add client';$('c-name').value=c?c.name:'';
+  $('c-del').style.display=c?'':'none';$('c-del').textContent='Delete client';delete $('c-del').dataset.sure;$('c-warn').style.display='none';
+  cmodal.classList.add('open');$('c-name').focus();
+}
+const closeClientForm=()=>cmodal.classList.remove('open');
+$('c-cancel').onclick=closeClientForm;
+cmodal.addEventListener('click',e=>{if(e.target===cmodal)closeClientForm()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeClientForm()});
+$('c-del').onclick=()=>{
+  const b=$('c-del'),id=cEditing,c=CLIENTS.find(x=>x.id===id);if(!c)return;
+  if(!b.dataset.sure){const n=items.filter(i=>i.client===id).length;b.dataset.sure='1';b.textContent='Yes, delete '+c.name;
+    const w=$('c-warn');w.className='fp-msg warn';w.style.display='';w.textContent=`This removes ${c.name}, ${n} ${n===1?'post':'posts'} in Approvals and all tracker data. Their client link stops working. This can’t be undone.`;return}
+  CLIENTS=CLIENTS.filter(x=>x.id!==id);items=items.filter(i=>i.client!==id);delete TR[id];
+  saveClients();save();tsave();closeClientForm();st.client='all';route();toast(c.name+' deleted');
+};
+cform.addEventListener('submit',e=>{
+  e.preventDefault();const name=$('c-name').value.trim();if(!name)return;
+  const dup=CLIENTS.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==cEditing);
+  if(dup){const w=$('c-warn');w.className='fp-msg warn';w.style.display='';w.textContent='There is already a client called '+dup.name+'.';return}
+  if(cEditing){CLIENTS.find(x=>x.id===cEditing).name=name;toast('Client renamed')}
+  else{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)+'-'+Math.random().toString(36).slice(2,6);
+    CLIENTS.push({id,name});TR[id]={pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]};tsave();st.client=id;toast(name+' added')}
+  saveClients();closeClientForm();route();
+});
 window.addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 route();
 }
