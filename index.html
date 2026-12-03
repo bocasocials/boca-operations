@@ -275,6 +275,8 @@ textarea{min-height:84px;resize:vertical}
 .vbt{width:44px;height:5px;border-radius:3px;background:#2a2a2a;overflow:hidden}.vbt i{display:block;height:100%;background:var(--lime)}
 .av.big{width:44px;height:44px;border-radius:13px;font-size:15px;background:var(--lime);color:#000}
 .ssel{appearance:none;-webkit-appearance:none;width:auto;border-radius:99px;padding:7px 30px 7px 14px;font-size:13px;font-weight:600;color:var(--ink);background:#0d0d0d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:inset 3px 0 0 var(--c);min-height:36px;cursor:pointer}
+.ssel.done{background-color:var(--lime);color:#000;border-color:var(--lime);box-shadow:none;font-weight:700;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' fill='none' stroke-width='1.6'/%3E%3C/svg%3E")}
+.ssel option{background:#111;color:#fff}
 .tgrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
 @media(max-width:1080px){.tgrid{grid-template-columns:minmax(0,1fr)}}
 .tcol{display:grid;gap:16px}
@@ -590,7 +592,7 @@ const wkMonth=w=>iso(addDays(new Date(w.start+'T12:00'),3)).slice(0,7);
 const weeksIn=(id,m)=>TR[id].weeks.filter(w=>wkMonth(w)===m).sort((a,b)=>a.start.localeCompare(b.start));
 const lateOf=id=>TR[id].weeks.filter(w=>w.start<THISWK).flatMap(w=>w.videos.filter(v=>v.status!=='delivered').map(v=>({v,w})));
 const chip=(map,k)=>`<span class="chip"><span class="dot" style="--c:${map[k][1]}"></span>${map[k][0]}</span>`;
-const sel=(map,k,attrs)=>`<select class="ssel" style="--c:${map[k][1]}" ${attrs}>${Object.entries(map).map(([v,[l]])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select>`;
+const sel=(map,k,attrs)=>`<select class="ssel${k==='delivered'?' done':''}" style="--c:${map[k][1]}" ${attrs}>${Object.entries(map).map(([v,[l]])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select>`;
 const vbar=(a,b)=>`<span class="vb"><span class="vbt"><i style="width:${b?Math.round(a/b*100):0}%"></i></span><span>${a}/${b}</span></span>`;
 
 function trackerStats(){
