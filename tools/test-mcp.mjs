@@ -36,7 +36,12 @@ assert.ok(clients[0].client_link.startsWith("https://example.netlify.app/p/"));
 
 // full approval cycle
 let p = (await call("create_post", { client_id: "Big Joe", title: "Born to rap", format: "Reel", links: ["https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view"], caption: "hi", publish_date: "2026-12-08" })).data;
-assert.equal(p.stage, "internal");
+assert.equal(p.stage, "internal"); assert.equal(p.type, "video");
+const des = (await call("create_post", { client_id: "bigjoe", title: "Combo art", type: "design", format: "Carousel", links: ["https://drive.google.com/file/d/1a/view", "https://drive.google.com/file/d/1b/view"] })).data;
+assert.equal(des.type, "design");
+assert.equal((await call("list_posts", { type: "design" })).data.length, 1);
+assert.equal((await call("list_posts", { type: "video" })).data.length, 1);
+await call("delete_post", { post_id: des.post_id, confirm: true });
 assert.ok((await call("post_action", { post_id: p.post_id, action: "mark_added_to_notion" })).error);
 p = (await call("post_action", { post_id: p.post_id, action: "approve_internally" })).data;
 assert.equal(p.stage, "client");

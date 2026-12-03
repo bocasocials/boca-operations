@@ -10,7 +10,9 @@ const DEFAULT_CLIENTS = [
   ["ladylegal", "Lady Legal"], ["justicelegal", "Justice Legal"], ["reservejet", "Reserve Jets"],
   ["dawn", "Dawn"], ["instride", "InStride Surfaces"],
 ];
-const FORMATS = ["Reel", "Carousel", "Post", "Story", "TikTok"];
+const FORMATS = ["Reel", "TikTok", "Story", "YouTube Short", "Post", "Carousel"];
+const kindOf = (it) => it.kind || (/Reel|Story|TikTok|Short/.test(it.format || "") ? "video" : "design");
+const defaultKind = (format) => (/Reel|TikTok|Short/.test(format) ? "video" : format === "Story" ? "video" : "design");
 const DELIVERABLES = ["contentplan", "scripts", "shoot", "designs", "report"];
 const DELIVERABLE_STATUS = ["not_started", "in_progress", "awaiting_approval", "scheduled", "delivered"];
 const VIDEO_STATUS = ["to_shoot", "to_edit", "in_production", "delivered"];
@@ -60,7 +62,7 @@ const stage = (it) => (inHistory(it) ? "history" : it.status);
 const STAGE_TEXT = { internal: "Internal review", client: "Waiting on client", changes: "Needs changes", approved: "Approved", history: "History" };
 const postSummary = (it, clients) => ({
   post_id: it.id, client: (clients.find((c) => c.id === it.client) || {}).name || it.client, client_id: it.client,
-  title: it.title, format: it.format, publish_date: it.date || null, stage: stage(it), stage_label: STAGE_TEXT[stage(it)],
+  title: it.title, type: kindOf(it), format: it.format, publish_date: it.date || null, stage: stage(it), stage_label: STAGE_TEXT[stage(it)],
   version: it.v || 1, changes_requested_by: it.status === "changes" ? it.by : undefined,
 });
 const postFull = (it, clients) => ({
@@ -95,7 +97,8 @@ const TOOLS = [
           const count = (s) => mine.filter((i) => stage(i) === s).length;
           const t = tracker[c.id] || blankTracker();
           const late = (t.weeks || []).filter((w) => w.start < thisWeek).flatMap((w) => w.videos.filter((v) => v.status !== "delivered")).length;
-          return { client_id: c.id, name: c.name, internal_review: count("internal"), waiting_on_client: count("client"), needs_changes: count("changes"), approved: count("approved"), history: count("history"), tracker_status: t.pace, late_videos: late };
+          const byType = (k) => mine.filter((i) => kindOf(i) === k && !inHistory(i) && i.status !== "approved").length;
+          return { client_id: c.id, name: c.name, open_videos: byType("video"), open_designs: byType("design"), internal_review: count("internal"), waiting_on_client: count("client"), needs_changes: count("changes"), approved: count("approved"), history: count("history"), tracker_status: t.pace, late_videos: late };
         }),
         needs_changes: items.filter((i) => i.status === "changes").map((i) => ({ ...postSummary(i, clients), note: ((i.log || []).filter((l) => l.t.startsWith("chg")).slice(-1)[0] || {}).text })),
       };
@@ -144,13 +147,13 @@ const TOOLS = [
   },
   {
     name: "list_posts", title: "List posts",
-    description: "List posts in Approvals. Filter by client and/or stage: internal (internal review), client (waiting on client), changes (needs changes), approved, history, or all.",
-    inputSchema: S({ client_id: str("Client id or exact name (optional)"), stage: str("Stage filter", { enum: ["internal", "client", "changes", "approved", "history", "all"] }) }),
+    description: "List posts in Approvals. Videos and designs are separate: filter by type (video or design), client and/or stage: internal (internal review), client (waiting on client), changes (needs changes), approved, history, or all.",
+    inputSchema: S({ client_id: str("Client id or exact name (optional)"), type: str("video or design (optional)", { enum: ["video", "design"] }), stage: str("Stage filter", { enum: ["internal", "client", "changes", "approved", "history", "all"] }) }),
     annotations: { readOnlyHint: true },
     async run(a, d) {
       const [clients, items] = await Promise.all([d.clients(), d.items()]);
       const c = a.client_id ? findClient(clients, a.client_id) : null; const s = a.stage || "all";
-      return items.filter((i) => (!c || i.client === c.id) && (s === "all" || stage(i) === s))
+      return items.filter((i) => (!c || i.client === c.id) && (!a.type || kindOf(i) === a.type) && (s === "all" || stage(i) === s))
         .sort((x, y) => (x.date || "").localeCompare(y.date || "")).map((i) => postSummary(i, clients));
     },
   },
@@ -164,9 +167,9 @@ const TOOLS = [
   },
   {
     name: "create_post", title: "Create post",
-    description: "Add a post for approval. links: Google Drive (file links), Canva or YouTube; for a carousel give one link per slide. It goes to internal review unless send_to_client is true.",
+    description: "Add a post for approval. type: video (Reel, TikTok, Story, YouTube Short) or design (Post, Carousel, Story). links: Google Drive file links, Canva or YouTube; for a carousel give one link per slide. It goes to internal review unless send_to_client is true.",
     inputSchema: S({
-      client_id: str("Client id or exact name"), title: str("Post title"), format: str("Format", { enum: FORMATS }),
+      client_id: str("Client id or exact name"), title: str("Post title"), type: str("video or design (default from format)", { enum: ["video", "design"] }), format: str("Format", { enum: FORMATS }),
       links: { type: "array", items: { type: "string" }, description: "One or more links", minItems: 1 },
       caption: str("Caption (optional)"), publish_date: str("Publish date YYYY-MM-DD (optional)"),
       send_to_client: { type: "boolean", description: "Skip internal review and send straight to the client" },
@@ -176,7 +179,7 @@ const TOOLS = [
       need(FORMATS.includes(a.format), "format must be one of " + FORMATS.join(", "));
       const links = (a.links || []).map((l) => String(l).trim()).filter(Boolean); need(links.length, "At least one link is required.");
       const now = Date.now();
-      const it = { id: rid(7), client: c.id, title: String(a.title).trim(), format: a.format, date: a.publish_date || "", link: links[0], links, cap: a.caption || "", status: a.send_to_client ? "client" : "internal", v: 1, log: [{ t: "created", at: now }], rev: 1 };
+      const it = { id: rid(7), client: c.id, title: String(a.title).trim(), kind: a.type || defaultKind(a.format), format: a.format, date: a.publish_date || "", link: links[0], links, cap: a.caption || "", status: a.send_to_client ? "client" : "internal", v: 1, log: [{ t: "created", at: now }], rev: 1 };
       if (a.send_to_client) { it.seen = 1; it.log.push({ t: "sent", at: now }); }
       items.push(it); await d.save("items", items);
       return { ...postFull(it, clients), client_link: link(c) };
@@ -184,10 +187,11 @@ const TOOLS = [
   },
   {
     name: "edit_post", title: "Edit post", description: "Change a post's title, format, links, caption or publish date. Only the fields you send change.",
-    inputSchema: S({ post_id: str("Post id"), title: str("New title"), format: str("Format", { enum: FORMATS }), links: { type: "array", items: { type: "string" } }, caption: str("New caption"), publish_date: str("YYYY-MM-DD") }, ["post_id"]),
+    inputSchema: S({ post_id: str("Post id"), title: str("New title"), type: str("video or design", { enum: ["video", "design"] }), format: str("Format", { enum: FORMATS }), links: { type: "array", items: { type: "string" } }, caption: str("New caption"), publish_date: str("YYYY-MM-DD") }, ["post_id"]),
     async run(a, d) {
       const [clients, items] = await Promise.all([d.clients(), d.items()]); const it = items.find((i) => i.id === a.post_id); need(it, "No post with that id.");
       if (a.title != null) it.title = String(a.title).trim();
+      if (a.type) it.kind = a.type;
       if (a.format != null) { need(FORMATS.includes(a.format), "Bad format"); it.format = a.format; }
       if (a.links != null) { const l = a.links.map((x) => String(x).trim()).filter(Boolean); need(l.length, "links can't be empty"); it.links = l; it.link = l[0]; }
       if (a.caption != null) it.cap = a.caption;
@@ -374,7 +378,7 @@ async function handle(msg, d) {
     return rpc(id, {
       protocolVersion: v, capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "boca-socials-operations", title: "Boca Socials Operations", version: "1.0.0" },
-      instructions: "Boca Socials Operations: content approvals (internal review → client → approved → history), private client links, and a client tracker. Call overview first. Ask before deleting anything.",
+      instructions: "Boca Socials Operations: content approvals, kept separate for videos and designs (internal review → client → approved → history), private client links, and a client tracker. Call overview first. Ask before deleting anything.",
     });
   }
   if (method === "ping") return rpc(id, {});

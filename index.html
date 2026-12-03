@@ -153,8 +153,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px}
 @media(max-width:620px){.card{grid-template-columns:minmax(0,1fr)}.card .pv{max-width:300px;margin:0 auto}}
 .pv{position:relative;border-radius:16px;overflow:hidden;background:#0a0a0a;width:100%}
+.kinds{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px;margin-top:16px}
+.kinds button{border:0;min-height:38px;padding:0 16px;display:flex;align-items:center;gap:8px;color:var(--mut)}
+.kinds button.on{background:var(--ink);color:#000}
+.kinds .kn{background:var(--orange);color:#000;font-size:11px;font-weight:800;border-radius:99px;padding:1px 7px}
+.ki{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;flex:none}
+.sheet .kinds{margin-top:2px;align-self:start;justify-self:start}
+.csec{margin-top:26px}
+.csec h2{display:flex;align-items:center;gap:10px;font-size:18px;text-transform:uppercase}
+.csec h2 .ki{width:20px;height:20px;color:var(--lime)}
+.csec h2 span{font-family:Inter;font-weight:600;font-size:14px;color:var(--mut)}
+.csec .cards{margin-top:12px}
 .pvbox{position:relative;aspect-ratio:4/5;background:#0a0a0a;display:grid;place-items:center}
-.pvbox.tall{aspect-ratio:9/16}
+.pvbox.tall{aspect-ratio:9/16;overflow:hidden}
+.pvbox.tall iframe{width:160%;height:160%;transform:scale(.625);transform-origin:0 0}
 .pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a0a0a}
 .pv img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0a0a0a}
 .pvlink{color:var(--lime);font-weight:600;text-decoration:none;font-size:14px}
@@ -304,6 +316,7 @@ textarea{min-height:84px;resize:vertical}
   <form class="sheet" id="form">
     <h2 id="mt">New content</h2>
     <label class="fld">Client<select id="f-client" required></select></label>
+    <div class="fld">Type<div class="kinds" id="f-kind" role="radiogroup" aria-label="Type"><button type="button" data-fkind="video" role="radio">Video</button><button type="button" data-fkind="design" role="radio">Design</button></div></div>
     <label class="fld">Title<input id="f-title" required placeholder="e.g. Reel – behind the scenes in the kitchen"></label>
     <label class="fld">Content link(s)<textarea id="f-link" required style="min-height:64px" placeholder="Paste the Google Drive link. For a carousel, paste one link per slide (one per line)."></textarea></label>
     <div class="fprev" id="f-prev" aria-live="polite"></div>
@@ -333,7 +346,8 @@ const DEFAULT_CLIENTS=[
  {id:'lemondaddy',name:'Lemon Daddy'},{id:'bigjoe',name:'Big Joe'},{id:'lawfellas',name:'Law Fellas'},
  {id:'ladylegal',name:'Lady Legal'},{id:'justicelegal',name:'Justice Legal'},{id:'reservejet',name:'Reserve Jets'},{id:'dawn',name:'Dawn'},{id:'instride',name:'InStride Surfaces'}];
 let CLIENTS=[];
-const FORMATS=['Reel','Carousel','Post','Story','TikTok'];
+const KINDS={video:['Reel','TikTok','Story','YouTube Short'],design:['Post','Carousel','Story']};
+const FORMATS=[...new Set([...KINDS.video,...KINDS.design])];
 const STAGES=[['internal','Internal review','var(--orange)'],['client','With client','var(--orange)'],['approved','Approved','var(--lime)'],['changes','Needs changes','var(--red)']];
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -360,7 +374,8 @@ function parseLink(u){
   if(/^https?:\/\//.test(u))return{kind:'link'};
   return{kind:'none'};
 }
-const isVideoFmt=f=>/Reel|Story|TikTok/.test(f);
+const isVideoFmt=f=>/Reel|Story|TikTok|Short/.test(f);
+const kindOf=it=>it.kind||(isVideoFmt(it.format)?'video':'design');
 const FAIL=`<div class="pvfail">Can’t show this file.<br>In Drive, set sharing to <b>Anyone with the link</b>.</div>`;
 function frame(src,title){return `<iframe src="${esc(src)}" title="${esc(title)}" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe>`}
 function slideHTML(link,video,title){
@@ -374,7 +389,7 @@ function slideHTML(link,video,title){
 function preview(it){
   const links=(it.links&&it.links.length?it.links:[it.link]).filter(Boolean);
   if(!links.length)return `<div class="pv"><div class="pvbox"><span class="pvlink muted">No link yet</span></div></div>`;
-  const first=parseLink(links[0]),video=isVideoFmt(it.format);
+  const first=parseLink(links[0]),video=kindOf(it)==='video';
   const open=`<a class="open" href="${esc(links[0])}" target="_blank" rel="noopener">${esc(srcOf(links[0]))} ↗</a>`;
   if(links.length>1){
     const n=links.length;
@@ -385,6 +400,8 @@ function preview(it){
   return `<div class="pv">${first.kind==='link'?'':open}<div class="pvbox ${tall?'tall':''}">${slideHTML(links[0],video,it.title)}</div></div>`;
 }
 window.PVFAIL=FAIL;
+const VICON='<svg class="ki" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>';
+const DICON='<svg class="ki" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>';
 const ARROW='<span class="arrow" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M4 2l5 5-5 5"/></svg></span>';
 
 let items=[];
@@ -484,20 +501,26 @@ function renderAgency(){
   document.documentElement.lang='en';
   $('topR').innerHTML='<button class="lime" id="new">+ New content</button>';
   nav('approvals');
-  const scope=items.filter(i=>st.client==='all'||i.client===st.client);
+  st.kind=st.kind||'video';
+  const byClient=items.filter(i=>st.client==='all'||i.client===st.client);
+  const openOf=k=>byClient.filter(i=>kindOf(i)===k&&!inHist(i)&&i.status!=='approved').length;
+  const scope=byClient.filter(i=>kindOf(i)===st.kind);
   const live=scope.filter(i=>!inHist(i)),hist=scope.filter(inHist);
+  const kindSw=`<div class="kinds" role="tablist" aria-label="Type">${[['video','Videos'],['design','Designs']].map(([k,l])=>`<button role="tab" aria-selected="${st.kind===k}" class="${st.kind===k?'on':''}" data-kind="${k}">${k==='video'?VICON:DICON}${l}${openOf(k)?`<span class="kn">${openOf(k)}</span>`:''}</button>`).join('')}</div>`;
   const cnt=k=>live.filter(i=>i.status===k).length;
   const stage=([k,l,c])=>`<button class="stage ${st.tab===k?'on':''} ${k==='changes'?'chg':''}" data-tab="${k}"><span class="lb"><span class="dot" style="--c:${c}"></span>${l}</span><span class="n">${cnt(k)}</span></button>`;
   const flow=stage(STAGES[0])+ARROW+stage(STAGES[1])+ARROW+stage(STAGES[2])+'<span class="arrow"></span>'+stage(STAGES[3]);
   const list=live.filter(i=>i.status===st.tab).sort(byDate);
   const sel=st.client!=='all';
-  const empty={internal:'Nothing waiting for internal review.',client:'Nothing waiting on the client.',approved:'Nothing approved yet.',changes:'No change requests. Nice.'}[st.tab];
+  const what=st.kind==='video'?'videos':'designs';
+  const empty={internal:`No ${what} waiting for internal review.`,client:`No ${what} waiting on the client.`,approved:`No ${what} approved yet.`,changes:`No change requests on ${what}. Nice.`}[st.tab];
   app.innerHTML=`<div class="wrap agency">
     ${railHTML('approvals')}
     <section>
       <div class="head"><h1>${sel?esc(cname(st.client)):'All clients'}</h1>
         ${sel?`<button data-copy="${st.client}">Copy client link</button><button class="ghost" data-view="${st.client}">View as client ↗</button><button class="ghost" data-editclient="${st.client}">Edit client</button>`:''}
         <button class="histbtn ${st.tab==='history'?'on':''}" data-tab="${st.tab==='history'?'internal':'history'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History<span style="opacity:.6">${hist.length}</span></button></div>
+      ${kindSw}
       <div class="flow">${flow}</div>
       ${st.tab==='history'?histHTML(hist):list.length?`<div class="list">${list.map(rowHTML).join('')}</div>`:`<p class="empty">${empty}</p>`}
     </section></div>`;
@@ -532,11 +555,14 @@ function renderClient(id,clean){
   const tab=renderClient.tab||'review';
   const pend=mine.filter(i=>i.status==='client').sort(byDate),hist=mine.filter(i=>i.status!=='client').sort(byDate);
   const list=tab==='review'?pend:hist;
-  const title=pend.length?`<span>${pend.length}</span> ${pend.length===1?'post':'posts'} waiting for you`:'All caught up';
+  const pv=pend.filter(i=>kindOf(i)==='video').length,pd=pend.length-pv;
+  const part=(n,w)=>n?`<span>${n}</span> ${w}${n===1?'':'s'}`:'';
+  const title=pend.length?[part(pv,'video'),part(pd,'design')].filter(Boolean).join(' and ')+' waiting for you':'All caught up';
+  const section=(k,label)=>{const l=list.filter(i=>kindOf(i)===k);return l.length?`<section class="csec"><h2>${k==='video'?VICON:DICON}${label}<span>${l.length}</span></h2><div class="cards">${l.map(cardHTML).join('')}</div></section>`:''};
   app.innerHTML=pbar+`<div class="cwrap">
     <p class="hello">Hi ${esc(c.name)} team,</p><h1>${title}</h1>
     <div class="ctabs"><button class="${tab==='review'?'on':''}" data-ctab="review">To review<span class="n">${pend.length}</span></button><button class="${tab==='history'?'on':''}" data-ctab="history">History<span class="n">${hist.length}</span></button></div>
-    ${list.length?`<div class="cards">${list.map(cardHTML).join('')}</div>`:`<p class="empty">${tab==='review'?'Nothing waiting for your review right now.':'Nothing here yet.'}</p>`}
+    ${list.length?section('video','Videos')+section('design','Designs'):`<p class="empty">${tab==='review'?'Nothing waiting for your review right now.':'Nothing here yet.'}</p>`}
     <p class="foot">Only your team can see this page.</p></div>`;
 }
 
@@ -691,6 +717,7 @@ document.addEventListener('click',e=>{
   if(b.id==='lock'){setKey('');loaded=false;renderLogin('');return}
   if(d.client){st.client=d.client;st.open=null;route();return}
   if(d.tab){st.tab=d.tab;st.open=null;renderAgency();return}
+  if(d.kind){st.kind=d.kind;st.open=null;renderAgency();return}
   if(d.car){const tr=b.closest('.pv').querySelector('.track');tr.scrollBy({left:tr.clientWidth*(+d.car),behavior:'smooth'});return}
   if(d.notion){const it=items.find(i=>i.id===d.notion);if(it){it.notion=!it.notion;if(it.notion)push(it,'notion');saveItem(it);toast(it.notion?'Added to Notion. Moved to History':'Unchecked');renderAgency()}return}
   if(d.toggle){st.open=st.open===d.toggle?null:d.toggle;renderAgency();return}
@@ -720,20 +747,25 @@ document.addEventListener('click',e=>{
 });
 
 const modal=$('modal'),form=$('form');
-$('f-format').innerHTML=FORMATS.map(f=>`<option>${f}</option>`).join('');
+let fKind='video';
+function setFormKind(k){fKind=k;$('f-format').innerHTML=KINDS[k].map(f=>`<option>${f}</option>`).join('');
+  document.querySelectorAll('[data-fkind]').forEach(b=>{b.classList.toggle('on',b.dataset.fkind===k);b.setAttribute('aria-checked',b.dataset.fkind===k)});
+  $('f-link').placeholder=k==='video'?'Paste the Google Drive link to the video.':'Paste the Google Drive link. For a carousel, one link per slide (one per line).';formPreview()}
+$('f-kind').addEventListener('click',e=>{const b=e.target.closest('[data-fkind]');if(b)setFormKind(b.dataset.fkind)});
 function formPreview(){
   const links=$('f-link').value.split(/\s+/).filter(Boolean),box=$('f-prev');
   if(!links.length){box.innerHTML='';return}
+  if(fKind==='design'&&links.length>1)$('f-format').value='Carousel';
   const kinds=links.map(l=>parseLink(l).kind);
   const msg=kinds.includes('none')||kinds.includes('link')?'<p class="fp-msg warn">This doesn’t look like a Drive, Canva or YouTube link. It will show as a button instead of a preview.</p>'
     :kinds.includes('folder')?'<p class="fp-msg">Folder links show as a grid. For a swipeable carousel, paste one link per slide.</p>'
     :'<p class="fp-msg">This is what the client will see. If it says “Request access”, set the file to <b>Anyone with the link</b> in Drive.</p>';
-  box.innerHTML=`<div class="fp-pv">${preview({format:$('f-format').value,links,title:$('f-title').value||'Preview'})}</div>${msg}`;
+  box.innerHTML=`<div class="fp-pv">${preview({kind:fKind,format:$('f-format').value,links,title:$('f-title').value||'Preview'})}</div>${msg}`;
 }
 let fpT;$('f-link').addEventListener('input',()=>{clearTimeout(fpT);fpT=setTimeout(formPreview,400)});
 $('f-format').addEventListener('change',formPreview);
 $('f-skip').onchange=e=>{$('f-go').textContent=e.target.checked?'Send to client':'Send to internal review'};
-function openForm(){form.reset();$('f-client').innerHTML=CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');$('f-prev').innerHTML='';$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
+function openForm(){form.reset();setFormKind(st.kind||'video');$('f-client').innerHTML=CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');$('f-prev').innerHTML='';$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
 const closeForm=()=>modal.classList.remove('open');
 $('f-cancel').onclick=closeForm;
 modal.addEventListener('click',e=>{if(e.target===modal)closeForm()});
@@ -741,9 +773,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeForm()});
 form.addEventListener('submit',e=>{
   e.preventDefault();const g=id=>$(id).value.trim(),skip=$('f-skip').checked;
   const links=g('f-link').split(/\s+/).filter(Boolean);
-  const it={id:uid(),client:g('f-client'),title:g('f-title'),format:g('f-format'),date:g('f-date'),link:links[0]||'',links,cap:g('f-cap'),status:skip?'client':'internal',v:1,log:[{t:'created',at:Date.now()}]};
+  const it={id:uid(),client:g('f-client'),title:g('f-title'),kind:fKind,format:g('f-format'),date:g('f-date'),link:links[0]||'',links,cap:g('f-cap'),status:skip?'client':'internal',v:1,log:[{t:'created',at:Date.now()}]};
   if(skip){it.seen=1;it.log.push({t:'sent',at:Date.now()})}
-  items.push(it);saveItem(it);closeForm();st.client=it.client;st.tab=it.status;st.open=null;renderAgency();toast(skip?'Sent to '+cname(it.client):'Added to internal review');
+  items.push(it);saveItem(it);closeForm();st.client=it.client;st.tab=it.status;st.kind=it.kind;st.open=null;renderAgency();toast(skip?'Sent to '+cname(it.client):'Added to internal review');
 });
 
 document.addEventListener('scroll',e=>{const tr=e.target;if(!tr.classList||!tr.classList.contains('track'))return;
