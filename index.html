@@ -153,6 +153,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px}
 @media(max-width:620px){.card{grid-template-columns:minmax(0,1fr)}.card .pv{max-width:300px;margin:0 auto}}
 .pv{position:relative;border-radius:16px;overflow:hidden;background:#0a0a0a;width:100%}
+.pvbox{position:relative;aspect-ratio:4/5;background:#0a0a0a;display:grid;place-items:center}
+.pvbox.tall{aspect-ratio:9/16}
+.pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a0a0a}
+.pv img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0a0a0a}
+.pvlink{color:var(--lime);font-weight:600;text-decoration:none;font-size:14px}
+.pvfail{padding:18px;text-align:center;font-size:13px;color:var(--mut);line-height:1.5}
+.slide .pvfail{position:absolute;inset:0;display:grid;place-content:center}
+.fprev{margin:-4px 0 12px}
+.fp-pv{max-width:220px}
+.fp-msg{font-size:12px;color:var(--mut);margin:8px 0 0;font-weight:400}
+.fp-msg.warn{color:var(--orange)}
 .pv .open{position:absolute;top:10px;right:10px;z-index:3;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);color:#fff;font-size:12px;font-weight:600;text-decoration:none;padding:5px 10px;border-radius:99px}
 .pv .open:hover{color:var(--lime)}
 .screen{position:relative;aspect-ratio:9/16;background:var(--g);display:grid;align-content:end;padding:16px}
@@ -174,9 +185,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @keyframes drift{to{transform:translate(18px,-26px) scale(1.15)}}
 .track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .track::-webkit-scrollbar{display:none}
-.slide{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/5;background:var(--g);position:relative;display:grid;align-content:center;padding:22px 52px;overflow:hidden}
+.slide{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/5;background:#0a0a0a;position:relative;overflow:hidden}
 .pv>.slide{padding:22px}
-.slide .no{position:absolute;top:12px;left:14px;font-size:12px;font-weight:700;color:rgba(255,255,255,.75)}
+.slide .no{position:absolute;z-index:2;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:99px;top:10px;left:10px;font-size:12px;font-weight:700;color:rgba(255,255,255,.75)}
 .slide .hl{font-family:Archivo;font-weight:900;font-size:24px;line-height:1.05;text-transform:uppercase;color:#fff;position:relative}
 .slide .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.75);margin-top:10px}
 .slide .bar+.bar{width:70%;opacity:.6}
@@ -293,7 +304,8 @@ textarea{min-height:84px;resize:vertical}
     <h2 id="mt">New content</h2>
     <label class="fld">Client<select id="f-client" required></select></label>
     <label class="fld">Title<input id="f-title" required placeholder="e.g. Reel – behind the scenes in the kitchen"></label>
-    <label class="fld">Content link(s)<textarea id="f-link" required style="min-height:64px" placeholder="Paste the Drive or Canva link. For a carousel, one link per slide or the Drive folder."></textarea></label>
+    <label class="fld">Content link(s)<textarea id="f-link" required style="min-height:64px" placeholder="Paste the Google Drive link. For a carousel, paste one link per slide (one per line)."></textarea></label>
+    <div class="fprev" id="f-prev" aria-live="polite"></div>
     <div class="row2">
       <label class="fld">Format<select id="f-format"></select></label>
       <label class="fld">Publish date<input id="f-date" type="date"></label>
@@ -312,7 +324,7 @@ const CLIENTS=[
  {id:'lemondaddy',name:'Lemon Daddy'},{id:'bigjoe',name:'Big Joe'},{id:'lawfellas',name:'Law Fellas'},
  {id:'ladylegal',name:'Lady Legal'},{id:'justicelegal',name:'Justice Legal'},{id:'reservejet',name:'Reserve Jets'},{id:'dawn',name:'Dawn'},{id:'instride',name:'InStride Surfaces'}];
 const FORMATS=['Reel','Carousel','Post','Story','TikTok'];
-const KEY='boca-approvals-v7';
+const KEY='boca-approvals-v8';
 const STAGES=[['internal','Internal review','var(--orange)'],['client','With client','var(--orange)'],['approved','Approved','var(--lime)'],['changes','Needs changes','var(--red)']];
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -329,57 +341,44 @@ const icon=f=>`<svg viewBox="0 0 24 24" aria-hidden="true">${/Carousel/.test(f)?
 const DAY=864e5;
 const inHist=it=>it.status==='approved'&&(it.notion||Date.now()-(it.approvedAt||0)>7*DAY);
 const daysLeft=it=>Math.max(1,Math.ceil(7-(Date.now()-(it.approvedAt||Date.now()))/DAY));
-const PAL={lemondaddy:['#f7d417','#ff8a00'],bigjoe:['#d7261e','#3a0b08'],lawfellas:['#173a78','#0b1530'],ladylegal:['#e8508d','#5a1239'],justicelegal:['#2a2f8f','#0f1238'],reservejet:['#5d8fb8','#132433'],dawn:['#ff9e7a','#5b2a49'],instride:['#9aa3ad','#1d2126']};
-const grad=(c,k)=>{const p=PAL[c]||['#333','#111'];return `linear-gradient(${150+k*25}deg,${p[0]},${p[1]})`};
-const blobs=(c)=>{const p=PAL[c]||['#555','#222'];return `<span class="blob" style="width:60%;aspect-ratio:1;background:${p[0]};top:8%;left:-14%"></span><span class="blob" style="width:45%;aspect-ratio:1;background:#fff;opacity:.12;top:30%;right:-10%"></span>`};
-function preview(it){
-  const open=`<a class="open" href="${esc(it.link)}" target="_blank" rel="noopener">${esc(srcOf(it.link))} ↗</a>`;
-  if(/Carousel/.test(it.format)){
-    const n=it.slides||4;
-    const sl=Array.from({length:n},(_,k)=>`<div class="slide" style="--g:${grad(it.client,k)}">${k===0?blobs(it.client):''}<span class="no">${k+1}/${n}</span>${k===0?`<div class="hl">${esc(it.title)}</div>`:`<div><div class="hl" style="font-size:18px">Slide ${k+1}</div><div class="bar"></div><div class="bar"></div></div>`}</div>`).join('');
-    return `<div><div class="pv car">${open}<div class="track" tabindex="0" aria-label="Carousel, ${n} slides">${sl}</div><button class="nav prev" data-car="-1" aria-label="Previous slide" disabled>‹</button><button class="nav next" data-car="1" aria-label="Next slide">›</button></div><div class="dots">${Array.from({length:n},(_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div></div>`;
-  }
-  if(/Post/.test(it.format))return `<div class="pv">${open}<div class="slide" style="--g:${grad(it.client,1)}">${blobs(it.client)}<div class="hl">${esc(it.title)}</div></div></div>`;
-  if(it.vid)return `<div class="pv vid real">${open}<div class="screen" style="--g:${grad(it.client,0)}"><video src="media/${esc(it.vid)}.mp4#t=2.6" playsinline muted preload="metadata"></video></div><button class="play" data-play aria-label="Play video"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><div class="prog"><i></i></div></div>`;
-  return `<div class="pv vid">${open}<div class="screen" style="--g:${grad(it.client,0)}">${blobs(it.client)}<div class="hl">${esc(it.title)}</div></div><button class="play" data-play aria-label="Play video"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><div class="prog"><i></i></div></div>`;
+/* Content previews come straight from the link: nothing is uploaded. */
+function parseLink(u){
+  u=String(u||'').trim();let m;
+  if((m=u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{10,})/))||(m=u.match(/docs\.google\.com\/(?:uc|file\/d)\/?(?:\?id=)?([\w-]{10,})/)))return{kind:'drive',id:m[1]};
+  if((m=u.match(/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})/)))return{kind:'folder',id:m[1]};
+  if((m=u.match(/canva\.com\/design\/([\w-]+)\/([\w-]+)/)))return{kind:'canva',src:`https://www.canva.com/design/${m[1]}/${m[2]}/view?embed`};
+  if((m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/)))return{kind:'youtube',src:`https://www.youtube.com/embed/${m[1]}`};
+  if(/^https?:\/\//.test(u))return{kind:'link'};
+  return{kind:'none'};
 }
+const isVideoFmt=f=>/Reel|Story|TikTok/.test(f);
+const FAIL=`<div class="pvfail">Can’t show this file.<br>In Drive, set sharing to <b>Anyone with the link</b>.</div>`;
+function frame(src,title){return `<iframe src="${esc(src)}" title="${esc(title)}" loading="lazy" allow="autoplay; fullscreen" allowfullscreen></iframe>`}
+function slideHTML(link,video,title){
+  const p=parseLink(link);
+  if(p.kind==='drive')return video?frame(`https://drive.google.com/file/d/${p.id}/preview`,title):`<img src="https://drive.google.com/thumbnail?id=${esc(p.id)}&sz=w1200" alt="${esc(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=window.PVFAIL">`;
+  if(p.kind==='canva')return frame(p.src,title);
+  if(p.kind==='youtube')return frame(p.src,title);
+  if(p.kind==='folder')return frame(`https://drive.google.com/embeddedfolderview?id=${p.id}#grid`,title);
+  return `<a class="pvlink" href="${esc(link)}" target="_blank" rel="noopener">Open link ↗</a>`;
+}
+function preview(it){
+  const links=(it.links&&it.links.length?it.links:[it.link]).filter(Boolean);
+  if(!links.length)return `<div class="pv"><div class="pvbox"><span class="pvlink muted">No link yet</span></div></div>`;
+  const first=parseLink(links[0]),video=isVideoFmt(it.format);
+  const open=`<a class="open" href="${esc(links[0])}" target="_blank" rel="noopener">${esc(srcOf(links[0]))} ↗</a>`;
+  if(links.length>1){
+    const n=links.length;
+    const sl=links.map((l,k)=>`<div class="slide"><span class="no">${k+1}/${n}</span>${slideHTML(l,parseLink(l).kind==='drive'&&video,it.title+' slide '+(k+1))}</div>`).join('');
+    return `<div><div class="pv car">${open}<div class="track" tabindex="0" aria-label="Carousel, ${n} slides">${sl}</div><button class="nav prev" data-car="-1" aria-label="Previous slide" disabled>‹</button><button class="nav next" data-car="1" aria-label="Next slide">›</button></div><div class="dots">${links.map((_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div></div>`;
+  }
+  const tall=video&&first.kind!=='folder';
+  return `<div class="pv">${first.kind==='link'?'':open}<div class="pvbox ${tall?'tall':''}">${slideHTML(links[0],video,it.title)}</div></div>`;
+}
+window.PVFAIL=FAIL;
 const ARROW='<span class="arrow" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M4 2l5 5-5 5"/></svg></span>';
 
-function sample(){
-  const h=n=>Date.now()-n*36e5;
-  const S=(client,title,format,d,cap,status,ago,extra)=>{
-    const log=[{t:'created',at:h(ago+8)}];
-    if(status!=='internal'&&!(extra&&extra.by==='internal'))log.push({t:'ok_internal',at:h(ago+4)});
-    if(status==='approved')log.push({t:'ok_client',at:h(ago)});
-    if(extra&&extra.note)log.push({t:extra.by==='client'?'chg_client':'chg_internal',at:h(ago),text:extra.note});
-    const link=/Carousel/.test(format)?'https://drive.google.com/drive/folders/exemplo-'+client:'https://drive.google.com/file/d/exemplo-'+client+'/view';
-    return Object.assign({id:uid(),client,title,format,date:plus(d),link,cap,status,v:1,log,slides:format==='Carousel'?(title.length%3)+3:0,seen:status!=='internal'&&!(extra&&extra.by==='internal')?1:0},status==='approved'?{approvedAt:h(ago)}:{},extra||{});
-  };
-  return [
-   S('bigjoe','Smash burger close-up','Reel',3,'The crunch you can hear from here. 🍔\nCome hungry this weekend. Open till midnight.','client',20,{vid:'bigjoe-burger'}),
-   S('bigjoe','Weekend combo','Carousel',5,'Burger + fries + shake for $14.99.\nSwipe for the full combo →','client',18),
-   S('bigjoe','Burger of the month','Reel',9,'December special drops Friday.','internal',2,{vid:'bigjoe-burger'}),
-   S('bigjoe','Grill master intro','TikTok',1,'Meet the guy behind the grill.','approved',30,{vid:'bigjoe-burger'}),
-   S('lemondaddy','Summer lemonade pour','Reel',3,'Pour it up. 🍋 Fresh-squeezed, every single cup.','client',16,{vid:'lemondaddy-pour'}),
-   S('lemondaddy','5 lemon facts you didn’t know','Carousel',6,'#3 will surprise you. Save this for later.','client',12),
-   S('lemondaddy','New flavor drop','Story',2,'Poll sticker: which flavor next?','internal',4,{vid:'lemondaddy-pour'}),
-   S('lawfellas','Know your rights: traffic stop','Reel',4,'What to say (and not say) when you get pulled over.','changes',5,{by:'client',note:'Please add our phone number at the end.',vid:'justicelegal-teaser'}),
-   S('lawfellas','Team photo Friday','Post',6,'Meet the fellas. 👋 Same team, same promise: we pick up the phone.','client',14),
-   S('lawfellas','Holiday office hours','Post',-12,'We are open through the holidays.','approved',380),
-   S('ladylegal','Meet your attorney','Reel',4,'Hi, I’m your attorney. Here’s why I started Lady Legal.','client',10,{vid:'ladylegal-attorney'}),
-   S('ladylegal','Divorce myths, part 2','Carousel',2,'Myth #4: the house always goes to…\nSwipe to find out.','client',9),
-   S('ladylegal','Divorce myths, part 1','Carousel',-20,'Myths #1 to #3.','approved',560,{notion:1}),
-   S('justicelegal','Client testimonial teaser','Reel',7,'They won. Here’s how. Full story this Friday.','client',8,{vid:'justicelegal-teaser'}),
-   S('justicelegal','3 things to do after an accident','Carousel',5,'Save this. You’ll thank us later.','client',7),
-   S('justicelegal','Free consultation reminder','Post',8,'Your first call is on us.','changes',3,{by:'internal',note:'Use the new logo lockup on this one.'}),
-   S('reservejet','Inside the cabin','Reel',4,'Your next flight, but make it private. ✈️','client',11,{vid:'reservejet-cabin'}),
-   S('reservejet','Empty-leg deals this week','Carousel',3,'Miami → NYC, LA → Vegas and more.\nBook before they’re gone.','client',10),
-   S('reservejet','Why fly private?','Post',10,'Time is the real luxury.','internal',1),
-   S('dawn','Morning routine, ep. 1','TikTok',5,'6:00 AM. Episode 1 of 4. ☀️','client',6,{vid:'dawn-routine'}),
-   S('dawn','Morning routine, ep. 2','TikTok',8,'Episode 2: the coffee.','internal',2,{vid:'dawn-routine'}),
-   S('dawn','Morning routine teaser','TikTok',-34,'Series teaser.','approved',850,{vid:'dawn-routine'})
-  ];
-}
+function sample(){return []}
 let items;
 try{items=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!Array.isArray(items))items=sample();
@@ -476,7 +475,7 @@ function renderAgency(){
       ${st.tab==='history'?histHTML(hist):list.length?`<div class="list">${list.map(rowHTML).join('')}</div>`:`<p class="empty">${empty}</p>`}
     </section></div>`;
   const hq=$('hq');if(hq)hq.addEventListener('input',e=>{st.q=e.target.value;const p=e.target.selectionStart;renderAgency();const n=$('hq');n.focus();n.setSelectionRange(p,p)});
-  $('proto').innerHTML='Prototype with sample content and sample previews, saved only in this browser. <button class="ghost" id="reset">Reset sample</button>';
+  $('proto').innerHTML='Until the database is connected, content is saved only in this browser.';
 }
 
 /* ---------- client ---------- */
@@ -497,7 +496,7 @@ function renderClient(id){
   const c=CLIENTS.find(x=>x.id===id);
   document.documentElement.lang='en';
   $('topR').innerHTML='';$('tnav').innerHTML='';
-  $('proto').innerHTML='Prototype with sample previews. The real version plays the Drive file here.';
+  $('proto').innerHTML='';
   const EYE='<svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const pbar=c?`<div class="pbar">${EYE}<span>Client Portal preview: this is what <b>${esc(c.name)}</b> sees</span><span class="sp"><select id="pswitch" aria-label="Switch client">${CLIENTS.map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button data-copy="${c.id}">Copy link</button><a href="#agency">← Back to Operations</a></span></div>`:'';
   if(!c){app.innerHTML=`<div class="cwrap"><h1>Link not found</h1><p class="muted">Please check the link Boca Socials sent you.</p></div>`;return}
@@ -705,12 +704,6 @@ document.addEventListener('click',e=>{
   if(b.id==='reset'){items=sample();save();route();toast('Sample restored');return}
   if(d.client){st.client=d.client;st.open=null;route();return}
   if(d.tab){st.tab=d.tab;st.open=null;renderAgency();return}
-  if(d.play!==undefined&&b.closest('.pv.real')){const pv=b.closest('.pv'),v=pv.querySelector('video'),bar=pv.querySelector('.prog i');
-    if(v.paused){if(v.ended||v.currentTime>=v.duration-0.1||!pv.classList.contains('playing'))v.currentTime=0;v.play();pv.classList.add('playing');pv.classList.remove('paused');b.setAttribute('aria-label','Pause video')}
-    else{v.pause();pv.classList.add('paused');b.setAttribute('aria-label','Play video')}
-    v.ontimeupdate=()=>{bar.style.width=(v.currentTime/v.duration*100)+'%'};
-    v.onended=()=>{pv.classList.remove('playing','paused');b.setAttribute('aria-label','Play video')};return}
-  if(d.play!==undefined){const pv=b.closest('.pv');if(!pv.classList.contains('playing')){pv.classList.add('playing');pv.classList.remove('paused');pv.querySelector('.prog i').onanimationend=()=>pv.classList.remove('playing','paused')}else pv.classList.toggle('paused');b.setAttribute('aria-label',pv.classList.contains('paused')?'Play video':'Pause video');return}
   if(d.car){const tr=b.closest('.pv').querySelector('.track');tr.scrollBy({left:tr.clientWidth*(+d.car),behavior:'smooth'});return}
   if(d.notion){const it=items.find(i=>i.id===d.notion);if(it){it.notion=!it.notion;if(it.notion)push(it,'notion');save();toast(it.notion?'Added to Notion. Moved to History':'Unchecked');renderAgency()}return}
   if(d.toggle){st.open=st.open===d.toggle?null:d.toggle;renderAgency();return}
@@ -735,8 +728,19 @@ document.addEventListener('click',e=>{
 const modal=$('modal'),form=$('form');
 $('f-client').innerHTML=CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
 $('f-format').innerHTML=FORMATS.map(f=>`<option>${f}</option>`).join('');
+function formPreview(){
+  const links=$('f-link').value.split(/\s+/).filter(Boolean),box=$('f-prev');
+  if(!links.length){box.innerHTML='';return}
+  const kinds=links.map(l=>parseLink(l).kind);
+  const msg=kinds.includes('none')||kinds.includes('link')?'<p class="fp-msg warn">This doesn’t look like a Drive, Canva or YouTube link. It will show as a button instead of a preview.</p>'
+    :kinds.includes('folder')?'<p class="fp-msg">Folder links show as a grid. For a swipeable carousel, paste one link per slide.</p>'
+    :'<p class="fp-msg">This is what the client will see. If it says “Request access”, set the file to <b>Anyone with the link</b> in Drive.</p>';
+  box.innerHTML=`<div class="fp-pv">${preview({format:$('f-format').value,links,title:$('f-title').value||'Preview'})}</div>${msg}`;
+}
+let fpT;$('f-link').addEventListener('input',()=>{clearTimeout(fpT);fpT=setTimeout(formPreview,400)});
+$('f-format').addEventListener('change',formPreview);
 $('f-skip').onchange=e=>{$('f-go').textContent=e.target.checked?'Send to client':'Send to internal review'};
-function openForm(){form.reset();$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
+function openForm(){form.reset();$('f-prev').innerHTML='';$('f-go').textContent='Send to internal review';if(st.client!=='all')$('f-client').value=st.client;$('f-date').value=plus(5);modal.classList.add('open');$('f-title').focus()}
 const closeForm=()=>modal.classList.remove('open');
 $('f-cancel').onclick=closeForm;
 modal.addEventListener('click',e=>{if(e.target===modal)closeForm()});
@@ -744,7 +748,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeForm()});
 form.addEventListener('submit',e=>{
   e.preventDefault();const g=id=>$(id).value.trim(),skip=$('f-skip').checked;
   const links=g('f-link').split(/\s+/).filter(Boolean);
-  const it={id:uid(),client:g('f-client'),title:g('f-title'),format:g('f-format'),date:g('f-date'),link:links[0]||'',slides:links.length>1?links.length:4,cap:g('f-cap'),status:skip?'client':'internal',v:1,log:[{t:'created',at:Date.now()}]};
+  const it={id:uid(),client:g('f-client'),title:g('f-title'),format:g('f-format'),date:g('f-date'),link:links[0]||'',links,cap:g('f-cap'),status:skip?'client':'internal',v:1,log:[{t:'created',at:Date.now()}]};
   if(skip){it.seen=1;it.log.push({t:'sent',at:Date.now()})}
   items.push(it);save();closeForm();st.client=it.client;st.tab=it.status;st.open=null;renderAgency();toast(skip?'Sent to '+cname(it.client):'Added to internal review');
 });
