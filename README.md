@@ -14,6 +14,10 @@ Cada cliente tem um **Client Portal**: uma página só dele, aberta por link, on
 - Cada cliente tem um link próprio (`/p/código`), que abre só a página dele.
 - Os posts são links do Google Drive, Canva ou YouTube, mostrados dentro da página. Nada é enviado para o site. No Drive, o arquivo precisa estar como "Qualquer pessoa com o link".
 
+## ChatGPT
+
+O ChatGPT se conecta pelo endereço `https://<site>/.netlify/functions/mcp?key=<MCP_KEY>`, onde `MCP_KEY` é uma variável criada no Netlify. Com ele, o ChatGPT vê e faz tudo o que o painel faz: clientes, posts, etapas de aprovação, links dos clientes e o tracker.
+
 ## Como as mudanças são feitas
 
 O código é alterado pelo Claude a pedido no chat. Cada mudança vai num branch separado, entra na versão principal (`main`) e o Netlify publica sozinho.
