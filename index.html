@@ -337,6 +337,9 @@ let CLIENTS;
 try{CLIENTS=JSON.parse(localStorage.getItem(CKEY))}catch(e){}
 if(!Array.isArray(CLIENTS))CLIENTS=DEFAULT_CLIENTS.slice();
 const saveClients=()=>{try{localStorage.setItem(CKEY,JSON.stringify(CLIENTS))}catch(e){}};
+/* Each client gets a private code for their link, so links can't be guessed. */
+const newToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
+if(CLIENTS.some(c=>!c.token)){CLIENTS.forEach(c=>{if(!c.token)c.token=newToken()});saveClients()}
 const FORMATS=['Reel','Carousel','Post','Story','TikTok'];
 const KEY='boca-approvals-v8';
 const STAGES=[['internal','Internal review','var(--orange)'],['client','With client','var(--orange)'],['approved','Approved','var(--lime)'],['changes','Needs changes','var(--red)']];
@@ -403,7 +406,8 @@ const app=$('app'),toastEl=$('toast');
 let st={client:'all',tab:'internal',open:null};
 const toast=t=>{toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),2400)};
 const cname=id=>(CLIENTS.find(c=>c.id===id)||{}).name||id;
-const clientLink=id=>location.href.split('#')[0]+'#c-'+id;
+const clientLink=id=>{const c=CLIENTS.find(x=>x.id===id);return location.origin+'/p/'+(c?c.token:id)};
+const PORTAL=location.pathname.match(/^\/p\/([\w-]+)/);
 const byDate=(a,b)=>(a.date||'').localeCompare(b.date||'');
 const push=(it,t,text)=>it.log.push({t,at:Date.now(),text});
 
@@ -506,13 +510,14 @@ function cardHTML(it){
     ${bottom}</div></article>`;
 }
 
-function renderClient(id){
+function renderClient(id,clean){
   const c=CLIENTS.find(x=>x.id===id);
   document.documentElement.lang='en';
   $('topR').innerHTML='';$('tnav').innerHTML='';
   $('proto').innerHTML='';
   const EYE='<svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const pbar=c?`<div class="pbar">${EYE}<span>Client Portal preview: this is what <b>${esc(c.name)}</b> sees</span><span class="sp"><select id="pswitch" aria-label="Switch client">${CLIENTS.map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button data-copy="${c.id}">Copy link</button><a href="#agency">← Back to Operations</a></span></div>`:'';
+  let pbar=c?`<div class="pbar">${EYE}<span>Client Portal preview: this is what <b>${esc(c.name)}</b> sees</span><span class="sp"><select id="pswitch" aria-label="Switch client">${CLIENTS.map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button data-copy="${c.id}">Copy client link</button><a href="${esc(clientLink(c.id))}" target="_blank" rel="noopener">Open as client ↗</a><a href="#agency">← Back to Operations</a></span></div>`:'';
+  if(clean)pbar=''; 
   if(!c){app.innerHTML=`<div class="cwrap"><h1>Link not found</h1><p class="muted">Please check the link Boca Socials sent you.</p></div>`;return}
   const mine=items.filter(i=>i.client===id&&i.seen);
   const tab=renderClient.tab||'review';
@@ -710,6 +715,7 @@ document.addEventListener('submit',e=>{
 
 function route(){
   const h=location.hash.slice(1);
+  if(PORTAL){const c=CLIENTS.find(x=>x.token===PORTAL[1]);renderClient(c?c.id:null,true);return}
   if(h.startsWith('c-'))renderClient(h.slice(2));else if(h==='tracker')renderTracker();else renderAgency();
 }
 
@@ -799,7 +805,7 @@ cform.addEventListener('submit',e=>{
   if(dup){const w=$('c-warn');w.className='fp-msg warn';w.style.display='';w.textContent='There is already a client called '+dup.name+'.';return}
   if(cEditing){CLIENTS.find(x=>x.id===cEditing).name=name;toast('Client renamed')}
   else{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)+'-'+Math.random().toString(36).slice(2,6);
-    CLIENTS.push({id,name});TR[id]={pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]};tsave();st.client=id;toast(name+' added')}
+    CLIENTS.push({id,name,token:newToken()});TR[id]={pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]};tsave();st.client=id;toast(name+' added')}
   saveClients();closeClientForm();route();
 });
 window.addEventListener('hashchange',()=>{route();scrollTo(0,0)});
