@@ -1,0 +1,8 @@
+[build]
+  publish = "."
+
+# Old links like /#c-bigjoe keep working; anything unknown falls back to the app.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
