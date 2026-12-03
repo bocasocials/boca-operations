@@ -7,17 +7,12 @@ Sistema interno da Boca Socials com duas áreas:
 
 Cada cliente tem um **Client Portal**: uma página só dele, aberta por link, onde vê e aprova os conteúdos.
 
-## Como está hoje
+## Como funciona
 
-Protótipo visual. Os dados são de exemplo e ficam salvos só no navegador de quem abre. Os vídeos em `media/` são de exemplo, gerados por `tools/make_videos.py`.
-
-## Próximos passos
-
-1. Netlify publicando este repositório.
-2. Firebase para login do time, banco de dados e arquivos.
-3. Link secreto por cliente no Client Portal.
-4. Vídeo do Google Drive tocando dentro da página; carrossel a partir de uma pasta do Drive.
-5. Ligação com o Content Calendar de cada cliente no Notion.
+- Os dados (clientes, posts, aprovações, comentários e o tracker) ficam guardados no próprio Netlify.
+- O time entra com uma senha única, definida no Netlify na variável `TEAM_PASSWORD`. Cada computador pede a senha uma vez.
+- Cada cliente tem um link próprio (`/p/código`), que abre só a página dele.
+- Os posts são links do Google Drive, Canva ou YouTube, mostrados dentro da página. Nada é enviado para o site. No Drive, o arquivo precisa estar como "Qualquer pessoa com o link".
 
 ## Como as mudanças são feitas
 
