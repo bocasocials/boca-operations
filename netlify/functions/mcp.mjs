@@ -35,7 +35,13 @@ const monday = (dateStr) => {
 };
 const addDays = (dateStr, n) => { const d = new Date(dateStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoDay(d); };
 const weekMonth = (w) => addDays(w.start, 3).slice(0, 7);
-const blankTracker = () => ({ pace: "on_track", perWeek: 2, months: {}, weeks: [], metricool: {}, next: [], updates: [] });
+const blankTracker = () => ({ pace: "on_track", perWeek: 2, months: {}, weeks: [], metricool: {}, sched: [], next: [], updates: [] });
+// Metricool schedule weeks: [{id, start, end, done}]. Older data kept them in "metricool" keyed by Monday.
+const sched = (t) => {
+  if (!Array.isArray(t.sched)) t.sched = Object.entries(t.metricool || {}).map(([s, v]) => ({ id: rid(7), start: s, end: addDays(s, 6), done: v ? 1 : 0 }));
+  return t.sched;
+};
+const schedAt = (t, day) => sched(t).find((e) => e.start <= day && day <= e.end);
 class UserError extends Error {}
 const need = (cond, msg) => { if (!cond) throw new UserError(msg); };
 
@@ -262,7 +268,7 @@ const TOOLS = [
             deliverables: Object.fromEntries(DELIVERABLES.map((k) => [k, (t.months[m] || {})[k] || { status: "not_started", note: "" }])),
             videos_delivered: vids.filter((v) => v.status === "delivered").length, videos_planned: vids.length,
             late_videos: (t.weeks || []).filter((w) => w.start < thisWeek).flatMap((w) => w.videos.filter((v) => v.status !== "delivered").map((v) => ({ week_start: w.start, video_id: v.id, title: v.title, status: v.status }))),
-            metricool_this_week: !!t.metricool[thisWeek], metricool_next_week: !!t.metricool[nextWeek],
+            metricool_this_week: !!(schedAt(t, isoDay(Date.now())) || {}).done, metricool_next_week: !!(schedAt(t, addDays(isoDay(Date.now()), 7)) || {}).done,
             open_todos: (t.next || []).filter((n) => !n.done).length,
           };
         }),
@@ -282,7 +288,7 @@ const TOOLS = [
         deliverables: Object.fromEntries(months.map((mm) => [mm, Object.fromEntries(DELIVERABLES.map((k) => [k, (t.months[mm] || {})[k] || { status: "not_started", note: "" }]))])),
         video_weeks: (t.weeks || []).filter((w) => all || weekMonth(w) === m).sort((x, y) => x.start.localeCompare(y.start))
           .map((w) => ({ week_start: w.start, due: w.due, videos: w.videos.map((v) => ({ video_id: v.id, title: v.title, status: v.status })) })),
-        metricool: { this_week: monday(), weeks: Object.fromEntries(Object.entries(t.metricool || {}).sort().map(([k, v]) => [k, !!v])) },
+        metricool_weeks: sched(t).slice().sort((x, y) => x.start.localeCompare(y.start)).map((e) => ({ schedule_id: e.id, start: e.start, end: e.end, scheduled: !!e.done, this_week: e.start <= isoDay(Date.now()) && isoDay(Date.now()) <= e.end })),
         next_week_todos: (t.next || []).map((n) => ({ todo_id: n.id, text: n.text, done: !!n.done })),
         updates: (t.updates || []).slice().sort((x, y) => y.date.localeCompare(x.date)).map((u) => ({ update_id: u.id, date: u.date, text: u.text })),
       };
@@ -296,7 +302,7 @@ const TOOLS = [
       `deliverables: list of {month YYYY-MM, key ${DELIVERABLES.join("/")}, status ${DELIVERABLE_STATUS.join("/")}, note}.`,
       "add_video_weeks: list of {week_start YYYY-MM-DD (snaps to Monday), videos (count), due YYYY-MM-DD, titles (list)}. edit_video_weeks: list of {week_start, due}. remove_video_weeks: list of week_start.",
       `videos: list of {week_start, video_id (omit to add a new one), title, status ${VIDEO_STATUS.join("/")}, remove}.`,
-      "metricool: list of {week_start, scheduled}.",
+      "metricool: list of {schedule_id (omit to add a new week), week_start YYYY-MM-DD, week_end YYYY-MM-DD (default start + 6 days), scheduled, remove}. An item without schedule_id but with the same week_start as an existing week updates that week.",
       "todos: list of {todo_id (omit to add), text, done, remove}.",
       "updates: list of {update_id (omit to add), text, date YYYY-MM-DD (default today), remove}.",
       "Use get_tracker first to get ids.",
@@ -309,7 +315,7 @@ const TOOLS = [
       edit_video_weeks: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), due: str("YYYY-MM-DD") }, ["week_start", "due"]) },
       remove_video_weeks: { type: "array", items: { type: "string" } },
       videos: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), video_id: str("Video id; omit to add"), title: str("Title"), status: str("Status", { enum: VIDEO_STATUS }), remove: { type: "boolean" } }, ["week_start"]) },
-      metricool: { type: "array", items: S({ week_start: str("YYYY-MM-DD"), scheduled: { type: "boolean" } }, ["week_start", "scheduled"]) },
+      metricool: { type: "array", items: S({ schedule_id: str("Metricool week id; omit to add"), week_start: str("YYYY-MM-DD"), week_end: str("YYYY-MM-DD"), scheduled: { type: "boolean" }, remove: { type: "boolean" } }) },
       todos: { type: "array", items: S({ todo_id: str("To-do id; omit to add"), text: str("Text"), done: { type: "boolean" }, remove: { type: "boolean" } }) },
       updates: { type: "array", items: S({ update_id: str("Update id; omit to add"), text: str("Text"), date: str("YYYY-MM-DD"), remove: { type: "boolean" } }) },
     }, ["client_id"]),
@@ -343,7 +349,18 @@ const TOOLS = [
         if (x.status) { need(VIDEO_STATUS.includes(x.status), "Bad video status"); v.status = x.status; }
         done.push(`video "${v.title || v.id}" updated`);
       }
-      for (const x of a.metricool || []) { const wk = monday(date(x.week_start, "week_start")); t.metricool[wk] = x.scheduled ? 1 : 0; done.push(`Metricool week of ${wk}: ${x.scheduled ? "scheduled" : "to schedule"}`); }
+      for (const x of a.metricool || []) {
+        const list = sched(t);
+        let e = x.schedule_id ? list.find((y) => y.id === x.schedule_id) : x.week_start ? list.find((y) => y.start === x.week_start) : null;
+        need(e || !x.schedule_id, `No Metricool week ${x.schedule_id}.`);
+        if (e && x.remove) { t.sched = list.filter((y) => y !== e); done.push(`Metricool week of ${e.start} removed`); continue; }
+        if (!e) { const start = date(x.week_start, "week_start"); e = { id: rid(7), start, end: addDays(start, 6), done: 0 }; list.push(e); }
+        if (x.week_start) e.start = date(x.week_start, "week_start");
+        if (x.week_end) e.end = date(x.week_end, "week_end");
+        need(e.end >= e.start, "week_end can't be before week_start");
+        if (x.scheduled != null) e.done = x.scheduled ? 1 : 0;
+        done.push(`Metricool ${e.start} – ${e.end}: ${e.done ? "scheduled" : "to schedule"}`);
+      }
       for (const x of a.todos || []) {
         if (!x.todo_id) { need(String(x.text || "").trim(), "text is required to add a to-do"); t.next.push({ id: rid(7), text: String(x.text).trim(), done: x.done ? 1 : 0 }); done.push("to-do added"); continue; }
         const n = t.next.find((y) => y.id === x.todo_id); need(n, `No to-do ${x.todo_id}.`);

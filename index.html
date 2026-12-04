@@ -301,8 +301,21 @@ textarea{min-height:84px;resize:vertical}
 .mcr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #1c1c1c}
 .mcr:first-of-type{border-top:0}
 .mcr>span{display:grid}.mcr b{font-size:14px}
-.mcr button{min-height:38px;font-size:13px}
+.mcr button{min-height:38px;font-size:13px;white-space:nowrap}
+.mcr>button:last-child{flex:none}
 .mc-on{border-color:#4dabf7;color:#4dabf7}
+.mcwk{border:0;padding:0;min-height:40px;display:flex;align-items:center;gap:8px;text-align:start;font-weight:400;flex-wrap:wrap}
+.mcwk b{font-size:14px}
+.mcwk .pen{color:var(--mut);font-size:13px;opacity:0;transition:opacity .15s}
+.mcwk:hover .pen,.mcwk:focus-visible .pen{opacity:1}
+.now.soon{background:#2a2a2a;color:var(--ink)}
+.mcr .now{background:var(--lime);color:#000;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px}
+.mcr .now.soon{background:#2a2a2a;color:#fff}
+.mcr.edit{flex-wrap:wrap}
+.mcdates{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mcdates input{width:auto;padding:7px 9px;font-size:14px;color-scheme:dark}
+.mcb{display:flex;gap:6px;margin-inline-start:auto}
+.mcold{font-size:13px;padding:0;margin-bottom:4px}
 .todos{display:grid;gap:2px;margin-bottom:10px}
 .todo{display:flex;align-items:center;gap:10px;font-size:14px;padding:4px 0}
 .todo input{width:18px;height:18px;accent-color:var(--lime);flex:none}
@@ -585,7 +598,12 @@ const mLabel=m=>{const[y,mm]=m.split('-');return MONTHS[+mm-1]+' '+y};
 const rng=(a,b)=>`${fmtDate(a)} – ${fmtDate(iso(addDays(new Date(a+'T12:00'),6)))}`;
 
 let TR={};
-const blankTR=()=>({pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},next:[],updates:[]});
+const blankTR=()=>({pace:'on_track',perWeek:2,months:{},weeks:[],metricool:{},sched:[],next:[],updates:[]});
+/* Metricool schedule: a list of weeks with editable start/end dates. Older data kept weeks in "metricool" by Monday. */
+const TODAY_ISO=iso(new Date());
+const dayAfter=(d,n)=>iso(addDays(new Date(d+'T12:00'),n));
+const sched=T=>{if(!Array.isArray(T.sched))T.sched=Object.entries(T.metricool||{}).map(([s,v])=>({id:uid(),start:s,end:dayAfter(s,6),done:v?1:0}));return T.sched};
+const mcNow=T=>sched(T).find(e=>e.start<=TODAY_ISO&&TODAY_ISO<=e.end);
 const tsave=(id=st.client)=>{if(TR[id])api('saveTracker',{clientId:id,data:TR[id]}).catch(netErr)};
 const dget=(id,m,k)=>((TR[id].months[m]||{})[k])||{status:'not_started',note:''};
 const wkMonth=w=>iso(addDays(new Date(w.start+'T12:00'),3)).slice(0,7);
@@ -600,7 +618,7 @@ function trackerStats(){
   const thisW=ids.flatMap(id=>TR[id].weeks.filter(w=>w.start===THISWK).flatMap(w=>w.videos.map(v=>({id,v}))));
   const late=ids.flatMap(id=>lateOf(id).map(x=>({id,...x})));
   const aw=ids.filter(id=>dget(id,CURM,'designs').status==='awaiting_approval');
-  const mcOk=ids.filter(id=>TR[id].metricool[THISWK]);
+  const mcOk=ids.filter(id=>{const e=mcNow(TR[id]);return e&&e.done});
   return {thisW,late,aw,mcOk,ids};
 }
 
@@ -625,7 +643,7 @@ function trackerBoard(){
     if(st.tlist==='week')rows=S.thisW.map(x=>[x.id,x.v.title,chip(VST,x.v.status)]);
     if(st.tlist==='late')rows=S.late.map(x=>[x.id,x.v.title,`<span class="late">Week of ${fmtDate(x.w.start)} · ${chip(VST,x.v.status)}</span>`]);
     if(st.tlist==='aw')rows=S.aw.map(id=>[id,'Designs · '+mLabel(CURM),esc(dget(id,CURM,'designs').note)||chip(DST,'awaiting_approval')]);
-    if(st.tlist==='mc')rows=S.ids.map(id=>[id,'This week',TR[id].metricool[THISWK]?chip(DST,'scheduled'):'<span class="chip"><span class="dot" style="--c:var(--orange)"></span>To schedule</span>']);
+    if(st.tlist==='mc')rows=S.ids.map(id=>{const e=mcNow(TR[id]);return [id,e?'This week · '+fmtDate(e.start)+' – '+fmtDate(e.end):'This week · not added yet',e&&e.done?chip(DST,'scheduled'):'<span class="chip"><span class="dot" style="--c:var(--orange)"></span>To schedule</span>']});
     drill=`<div class="drill">${rows.length?rows.map(([id,t,r])=>`<button class="dr-row" data-client="${id}"><span class="av">${initials(cname(id))}</span><span class="dt"><b>${esc(cname(id))}</b><span>${esc(t)}</span></span><span class="dx">${r}</span></button>`).join(''):'<p class="empty" style="padding:18px 0">Nothing here.</p>'}</div>`;
   }
   const rows=CLIENTS.map(c=>{
@@ -650,7 +668,16 @@ function trackerClient(id){
     return `<div class="wk ${open?'open':''}"><button class="wkb" data-wk="${w.start}" aria-expanded="${open}"><span class="wkt"><b>Week of ${rng(w.start)}${w.start===THISWK?' <span class="now">This week</span>':''}</b><span class="${late?'late':''}">${late?'Late · ':''}Due ${fmtDate(w.due)}</span></span>${vbar(dn,w.videos.length)}<span class="chev">›</span></button>
       <div class="wkv">${w.videos.map(v=>`<div class="vr"><input class="note-in" data-vtitle="${v.id}" data-w="${w.start}" value="${esc(v.title)}" placeholder="Video title" aria-label="Video title">${sel(VST,v.status,`data-vst="${v.id}" data-w="${w.start}" aria-label="Video status"`)}<button class="ghost" data-vdel="${v.id}" data-w="${w.start}" aria-label="Remove video">×</button></div>`).join('')}
       <button class="ghost addv" data-vadd="${w.start}">+ Add video</button></div></div>`}).join(''):`<p class="muted small" style="margin:6px 0 0">${T.perWeek?'No video weeks planned for this month.':'This client has no weekly videos.'}</p>`;
-  const mc=[[THISWK,'This week'],[NEXTWK,'Next week']].map(([wk,l])=>`<div class="mcr"><span><b>${l}</b><span class="muted small">${rng(wk)}</span></span><button class="${T.metricool[wk]?'mc-on':''}" data-mc="${wk}">${T.metricool[wk]?'✓ Scheduled':'Mark scheduled'}</button></div>`).join('');
+  const all=sched(T).slice().sort((a,b)=>a.start.localeCompare(b.start));
+  const older=all.filter(e=>e.end<THISWK),shown=st.mcOld?all:all.filter(e=>e.end>=THISWK);
+  const nextDay=dayAfter(TODAY_ISO,7);
+  const tag=e=>e.start<=TODAY_ISO&&TODAY_ISO<=e.end?'<span class="now">This week</span>':e.start<=nextDay&&nextDay<=e.end?'<span class="now soon">Next week</span>':'';
+  const mcRow=e=>st.mcEdit===e.id
+    ?`<div class="mcr edit"><span class="mcdates"><input type="date" data-mcs="${e.id}" value="${e.start}" aria-label="Week starts"><span class="muted">to</span><input type="date" data-mce="${e.id}" value="${e.end}" aria-label="Week ends"></span><span class="mcb"><button class="ghost" data-mcdel="${e.id}" style="color:var(--red)">Delete</button><button data-mcok="1">Done</button></span></div>`
+    :`<div class="mcr"><button class="mcwk" data-mcedit="${e.id}" title="Change dates"><b>${fmtDate(e.start)} – ${fmtDate(e.end)}</b>${tag(e)}<span class="pen" aria-hidden="true">✎</span></button><button class="${e.done?'mc-on':''}" data-mc="${e.id}">${e.done?'✓ Scheduled':'Mark scheduled'}</button></div>`;
+  const mc=(older.length?`<button class="ghost mcold" data-mcold="1">${st.mcOld?'Hide older weeks':'Show older weeks ('+older.length+')'}</button>`:'')
+    +(shown.length?shown.map(mcRow).join(''):'<p class="muted small" style="margin:4px 0 10px">No weeks yet.</p>')
+    +`<button class="ghost addv" data-mcadd="1">+ Add week</button>`;
   const nx=T.next.map(n=>`<label class="todo ${n.done?'done':''}"><input type="checkbox" data-todo="${n.id}" ${n.done?'checked':''}><span>${esc(n.text)}</span><button class="ghost" data-tdel="${n.id}" aria-label="Remove">×</button></label>`).join('');
   const up=T.updates.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(u=>`<div><small>${fmtDate(u.date)}</small>${esc(u.text)}</div>`).join('');
   return `<div class="head"><span class="av big">${initials(c.name)}</span><h1>${esc(c.name)}</h1>
@@ -679,7 +706,14 @@ document.addEventListener('click',e=>{
   if(d.tlist){st.tlist=st.tlist===d.tlist?null:d.tlist;renderTracker();return}
   if(d.tm!==undefined){st.tm=d.tm==='0'?CURM:monthAdd(st.tm,+d.tm);renderTracker();return}
   if(d.wk){st.wopen=st.wopen===d.wk?null:d.wk;renderTracker();return}
-  if(d.mc){T.metricool[d.mc]=T.metricool[d.mc]?0:1;tsave();renderTracker();return}
+  if(d.mc){const e=sched(T).find(x=>x.id===d.mc);if(e){e.done=e.done?0:1;tsave();renderTracker()}return}
+  if(d.mcold){st.mcOld=!st.mcOld;renderTracker();return}
+  if(d.mcedit){st.mcEdit=d.mcedit;renderTracker();const i=document.querySelector(`[data-mcs="${d.mcedit}"]`);if(i)i.focus();return}
+  if(d.mcok){st.mcEdit=null;renderTracker();return}
+  if(d.mcdel){T.sched=sched(T).filter(x=>x.id!==d.mcdel);st.mcEdit=null;tsave();renderTracker();toast('Week removed');return}
+  if(d.mcadd){const list=sched(T);const lastEnd=list.map(e=>e.end).sort().pop();
+    let start=lastEnd?dayAfter(lastEnd,1):THISWK;if(start<THISWK)start=THISWK;
+    list.push({id:uid(),start,end:dayAfter(start,6),done:0});tsave();renderTracker();toast('Week of '+fmtDate(start)+' added');return}
   if(d.vadd){const w=T.weeks.find(x=>x.start===d.vadd);w.videos.push({id:uid(),title:'',status:'to_shoot'});tsave();renderTracker();const ins=document.querySelectorAll(`[data-w="${d.vadd}"][data-vtitle]`);ins[ins.length-1].focus();return}
   if(d.vdel){const w=T.weeks.find(x=>x.start===d.w);w.videos=w.videos.filter(v=>v.id!==d.vdel);tsave();renderTracker();return}
   if(d.tdel){e.preventDefault();T.next=T.next.filter(n=>n.id!==d.tdel);tsave();renderTracker();return}
@@ -692,6 +726,9 @@ document.addEventListener('change',e=>{
   const mo=()=>(T.months[st.tm]=T.months[st.tm]||{});
   if(d.dst){const o=mo();o[d.dst]=Object.assign({status:'not_started',note:''},o[d.dst],{status:t.value});tsave();renderTracker()}
   if(d.dnote!==undefined&&t.matches('[data-dnote]')){const o=mo();o[d.dnote]=Object.assign({status:'not_started',note:''},o[d.dnote],{note:t.value});tsave()}
+  if(d.mcs||d.mce){const e=sched(T).find(x=>x.id===(d.mcs||d.mce));if(e&&t.value){
+      if(d.mcs){e.start=t.value;if(e.end<e.start)e.end=dayAfter(e.start,6)}else{if(t.value<e.start){toast('The end can’t be before the start');t.value=e.end;return}e.end=t.value}
+      tsave();renderTracker();const i=document.querySelector(`[data-${d.mcs?'mce':'mcs'}="${e.id}"]`);if(i)i.focus()}}
   if(d.vst){const v=T.weeks.find(w=>w.start===d.w).videos.find(v=>v.id===d.vst);v.status=t.value;tsave();renderTracker()}
   if(d.vtitle){const v=T.weeks.find(w=>w.start===d.w).videos.find(v=>v.id===d.vtitle);v.title=t.value;tsave()}
   if(d.todo){const n=T.next.find(n=>n.id===d.todo);n.done=t.checked?1:0;tsave();renderTracker()}

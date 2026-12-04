@@ -75,7 +75,12 @@ assert.equal(t.error, null, t.error);
 let tr = (await call("get_tracker", { client_id: "dawn", month: "2026-12" })).data;
 assert.equal(tr.status, "at_risk"); assert.equal(tr.deliverables["2026-12"].shoot.status, "scheduled"); assert.equal(tr.deliverables["2026-12"].scripts.status, "delivered");
 assert.equal(tr.video_weeks[0].week_start, "2026-12-07"); assert.equal(tr.video_weeks[0].videos.length, 2); assert.equal(tr.video_weeks[0].videos[0].title, "Ep 2");
-assert.equal(tr.metricool.weeks["2026-12-07"], true);
+assert.equal(tr.metricool_weeks[0].start, "2026-12-07"); assert.equal(tr.metricool_weeks[0].scheduled, true);
+await call("update_tracker", { client_id: "dawn", metricool: [{ schedule_id: tr.metricool_weeks[0].schedule_id, week_start: "2026-12-08", week_end: "2026-12-12" }, { week_start: "2026-12-15" }] });
+let mw = (await call("get_tracker", { client_id: "dawn" })).data.metricool_weeks;
+assert.equal(mw.length, 2); assert.equal(mw[0].end, "2026-12-12"); assert.equal(mw[0].scheduled, true); assert.equal(mw[1].end, "2026-12-21");
+await call("update_tracker", { client_id: "dawn", metricool: [{ schedule_id: mw[1].schedule_id, remove: true }] });
+assert.equal((await call("get_tracker", { client_id: "dawn" })).data.metricool_weeks.length, 1);
 const vid = tr.video_weeks[0].videos[0].video_id;
 t = await call("update_tracker", { client_id: "dawn",
   videos: [{ week_start: "2026-12-07", video_id: vid, status: "delivered" }, { week_start: "2026-12-07", title: "Bonus" }],
