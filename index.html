@@ -296,6 +296,10 @@ textarea{min-height:84px;resize:vertical}
 .wkt .now{background:var(--lime);color:#000;color:#000;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px;margin-inline-start:6px;vertical-align:1px}
 .wk.open .chev{transform:rotate(90deg)}
 .wkv{display:none;padding:0 0 12px}.wk.open .wkv{display:grid;gap:4px}
+.wdue{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0c0c0c;border:1px solid #222;border-radius:12px;padding:8px 12px;margin-bottom:6px;font-size:14px;font-weight:600}
+.wdue .ki{color:var(--lime)}
+.wdue input{width:auto;padding:6px 9px;font-size:14px;color-scheme:dark;margin-inline-start:auto}
+.wdue .ghost{min-height:32px;font-size:13px}
 .vr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .addv{justify-self:start;margin-top:4px}
 .mcr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #1c1c1c}
@@ -417,6 +421,7 @@ function preview(it){
 window.PVFAIL=FAIL;
 const VICON='<svg class="ki" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>';
 const DICON='<svg class="ki" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>';
+const CAL='<svg class="ki" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
 const ARROW='<span class="arrow" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M4 2l5 5-5 5"/></svg></span>';
 
 let items=[];
@@ -608,7 +613,8 @@ const tsave=(id=st.client)=>{if(TR[id])api('saveTracker',{clientId:id,data:TR[id
 const dget=(id,m,k)=>((TR[id].months[m]||{})[k])||{status:'not_started',note:''};
 const wkMonth=w=>iso(addDays(new Date(w.start+'T12:00'),3)).slice(0,7);
 const weeksIn=(id,m)=>TR[id].weeks.filter(w=>wkMonth(w)===m).sort((a,b)=>a.start.localeCompare(b.start));
-const lateOf=id=>TR[id].weeks.filter(w=>w.start<THISWK).flatMap(w=>w.videos.filter(v=>v.status!=='delivered').map(v=>({v,w})));
+const weekLate=w=>w.due?w.due<iso(new Date()):w.start<THISWK;
+const lateOf=id=>TR[id].weeks.filter(weekLate).flatMap(w=>w.videos.filter(v=>v.status!=='delivered').map(v=>({v,w})));
 const chip=(map,k)=>`<span class="chip"><span class="dot" style="--c:${map[k][1]}"></span>${map[k][0]}</span>`;
 const sel=(map,k,attrs)=>`<select class="ssel${k==='delivered'?' done':''}" style="--c:${map[k][1]}" ${attrs}>${Object.entries(map).map(([v,[l]])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select>`;
 const vbar=(a,b)=>`<span class="vb"><span class="vbt"><i style="width:${b?Math.round(a/b*100):0}%"></i></span><span>${a}/${b}</span></span>`;
@@ -664,9 +670,9 @@ function trackerClient(id){
   const c=CLIENTS.find(x=>x.id===id),T=TR[id],m=st.tm;
   const ws=weeksIn(id,m),vids=ws.flatMap(w=>w.videos);
   const dl=DLV.map(([k,l])=>{const d=dget(id,m,k);return `<div class="dlr"><span class="dll">${l}</span>${sel(DST,d.status,`data-dst="${k}" aria-label="${l} status"`)}<input class="note-in" data-dnote="${k}" value="${esc(d.note)}" placeholder="Add a note" aria-label="${l} note"></div>`}).join('');
-  const weeks=ws.length?ws.map(w=>{const open=st.wopen===w.start,dn=w.videos.filter(v=>v.status==='delivered').length,late=w.start<THISWK&&dn<w.videos.length;
-    return `<div class="wk ${open?'open':''}"><button class="wkb" data-wk="${w.start}" aria-expanded="${open}"><span class="wkt"><b>Week of ${rng(w.start)}${w.start===THISWK?' <span class="now">This week</span>':''}</b><span class="${late?'late':''}">${late?'Late · ':''}Due ${fmtDate(w.due)}</span></span>${vbar(dn,w.videos.length)}<span class="chev">›</span></button>
-      <div class="wkv">${w.videos.map(v=>`<div class="vr"><input class="note-in" data-vtitle="${v.id}" data-w="${w.start}" value="${esc(v.title)}" placeholder="Video title" aria-label="Video title">${sel(VST,v.status,`data-vst="${v.id}" data-w="${w.start}" aria-label="Video status"`)}<button class="ghost" data-vdel="${v.id}" data-w="${w.start}" aria-label="Remove video">×</button></div>`).join('')}
+  const weeks=ws.length?ws.map(w=>{const open=st.wopen===w.start,dn=w.videos.filter(v=>v.status==='delivered').length,late=weekLate(w)&&dn<w.videos.length;
+    return `<div class="wk ${open?'open':''}"><button class="wkb" data-wk="${w.start}" aria-expanded="${open}"><span class="wkt"><b>Week of ${rng(w.start)}${w.start===THISWK?' <span class="now">This week</span>':''}</b><span class="${late?'late':''}">${late?'Late · ':''}${w.due?'Delivery '+fmtDate(w.due):'No delivery date yet'}</span></span>${vbar(dn,w.videos.length)}<span class="chev">›</span></button>
+      <div class="wkv"><label class="wdue">${CAL}<span>Delivery date</span><input type="date" data-wdue="${w.start}" value="${esc(w.due||'')}" aria-label="Delivery date for the week of ${rng(w.start)}">${w.due?`<button type="button" class="ghost" data-wdueclr="${w.start}" aria-label="Clear delivery date">Clear</button>`:''}</label>${w.videos.map(v=>`<div class="vr"><input class="note-in" data-vtitle="${v.id}" data-w="${w.start}" value="${esc(v.title)}" placeholder="Video title" aria-label="Video title">${sel(VST,v.status,`data-vst="${v.id}" data-w="${w.start}" aria-label="Video status"`)}<button class="ghost" data-vdel="${v.id}" data-w="${w.start}" aria-label="Remove video">×</button></div>`).join('')}
       <button class="ghost addv" data-vadd="${w.start}">+ Add video</button></div></div>`}).join(''):`<p class="muted small" style="margin:6px 0 0">${T.perWeek?'No video weeks planned for this month.':'This client has no weekly videos.'}</p>`;
   const all=sched(T).slice().sort((a,b)=>a.start.localeCompare(b.start));
   const older=all.filter(e=>e.end<THISWK),shown=st.mcOld?all:all.filter(e=>e.end>=THISWK);
@@ -707,6 +713,7 @@ document.addEventListener('click',e=>{
   if(d.tm!==undefined){st.tm=d.tm==='0'?CURM:monthAdd(st.tm,+d.tm);renderTracker();return}
   if(d.wk){st.wopen=st.wopen===d.wk?null:d.wk;renderTracker();return}
   if(d.mc){const e=sched(T).find(x=>x.id===d.mc);if(e){e.done=e.done?0:1;tsave();renderTracker()}return}
+  if(d.wdueclr){const w=T.weeks.find(x=>x.start===d.wdueclr);if(w){e.preventDefault();w.due='';tsave();renderTracker()}return}
   if(d.mcold){st.mcOld=!st.mcOld;renderTracker();return}
   if(d.mcedit){st.mcEdit=d.mcedit;renderTracker();const i=document.querySelector(`[data-mcs="${d.mcedit}"]`);if(i)i.focus();return}
   if(d.mcok){st.mcEdit=null;renderTracker();return}
@@ -718,7 +725,7 @@ document.addEventListener('click',e=>{
   if(d.vdel){const w=T.weeks.find(x=>x.start===d.w);w.videos=w.videos.filter(v=>v.id!==d.vdel);tsave();renderTracker();return}
   if(d.tdel){e.preventDefault();T.next=T.next.filter(n=>n.id!==d.tdel);tsave();renderTracker();return}
   if(d.wadd){const last=T.weeks.map(w=>w.start).sort().pop()||iso(addDays(sunday(new Date()),-7));const start=iso(addDays(new Date(last+'T12:00'),7));
-    T.weeks.push({start,due:iso(addDays(new Date(start+'T12:00'),-3)),videos:Array.from({length:T.perWeek||1},()=>({id:uid(),title:'',status:'to_shoot'}))});st.tm=wkMonth({start});st.wopen=start;tsave();renderTracker();toast('Week of '+fmtDate(start)+' added');return}
+    T.weeks.push({start,due:'',videos:Array.from({length:T.perWeek||1},()=>({id:uid(),title:'',status:'to_shoot'}))});st.tm=wkMonth({start});st.wopen=start;tsave();renderTracker();toast('Week of '+fmtDate(start)+' added');return}
 });
 document.addEventListener('keydown',e=>{if(location.hash.slice(1)==='tracker'&&e.key==='Enter'&&e.target.matches('tr[data-client]')){st.client=e.target.dataset.client;st.tm=CURM;renderTracker()}});
 document.addEventListener('change',e=>{
@@ -726,6 +733,7 @@ document.addEventListener('change',e=>{
   const mo=()=>(T.months[st.tm]=T.months[st.tm]||{});
   if(d.dst){const o=mo();o[d.dst]=Object.assign({status:'not_started',note:''},o[d.dst],{status:t.value});tsave();renderTracker()}
   if(d.dnote!==undefined&&t.matches('[data-dnote]')){const o=mo();o[d.dnote]=Object.assign({status:'not_started',note:''},o[d.dnote],{note:t.value});tsave()}
+  if(d.wdue){const w=T.weeks.find(x=>x.start===d.wdue);if(w){w.due=t.value||'';tsave();renderTracker();toast(w.due?'Delivery date set to '+fmtDate(w.due):'Delivery date cleared')}}
   if(d.mcs||d.mce){const e=sched(T).find(x=>x.id===(d.mcs||d.mce));if(e&&t.value){
       if(d.mcs){e.start=t.value;if(e.end<e.start)e.end=dayAfter(e.start,6)}else{if(t.value<e.start){toast('The end can’t be before the start');t.value=e.end;return}e.end=t.value}
       tsave();renderTracker();const i=document.querySelector(`[data-${d.mcs?'mce':'mcs'}="${e.id}"]`);if(i)i.focus()}}

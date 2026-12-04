@@ -84,12 +84,12 @@ assert.equal((await call("get_tracker", { client_id: "dawn" })).data.metricool_w
 const vid = tr.video_weeks[0].videos[0].video_id;
 t = await call("update_tracker", { client_id: "dawn",
   videos: [{ week_start: "2026-12-07", video_id: vid, status: "delivered" }, { week_start: "2026-12-07", title: "Bonus" }],
-  edit_video_weeks: [{ week_start: "2026-12-07", due: "2026-12-05" }], remove_video_weeks: ["2026-12-14"],
+  edit_video_weeks: [{ week_start: "2026-12-07", delivery_date: "2026-12-11" }], remove_video_weeks: ["2026-12-14"],
   todos: [{ todo_id: tr.next_week_todos[0].todo_id, text: "Book studio B", done: true }],
   updates: [{ update_id: tr.updates[0].update_id, text: "Shoot moved to Dec 9" }] });
 assert.equal(t.error, null, t.error);
 tr = (await call("get_tracker", { client_id: "dawn", month: "all" })).data;
-assert.equal(tr.video_weeks.length, 1); assert.equal(tr.video_weeks[0].due, "2026-12-05"); assert.equal(tr.video_weeks[0].videos.length, 3);
+assert.equal(tr.video_weeks.length, 1); assert.equal(tr.video_weeks[0].delivery_date, "2026-12-11"); assert.equal(tr.video_weeks[0].videos.length, 3);
 assert.equal(tr.video_weeks[0].videos[0].status, "delivered");
 assert.equal(tr.next_week_todos[0].done, true); assert.equal(tr.next_week_todos[0].text, "Book studio B");
 assert.equal(tr.updates[0].text, "Shoot moved to Dec 9");
