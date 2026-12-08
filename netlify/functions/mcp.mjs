@@ -14,8 +14,8 @@ const FORMATS = ["Reel", "TikTok", "Story", "YouTube Short", "Post", "Carousel"]
 const kindOf = (it) => it.kind || (/Reel|Story|TikTok|Short/.test(it.format || "") ? "video" : "design");
 const defaultKind = (format) => (/Reel|TikTok|Short/.test(format) ? "video" : format === "Story" ? "video" : "design");
 const DELIVERABLES = ["contentplan", "scripts", "shoot", "designs", "report"];
-const DELIVERABLE_STATUS = ["not_started", "in_progress", "awaiting_approval", "scheduled", "delivered"];
-const VIDEO_STATUS = ["to_shoot", "to_edit", "in_production", "delivered"];
+const DELIVERABLE_STATUS = ["not_started", "in_progress", "waiting_internal", "awaiting_approval", "scheduled", "delivered"]; // awaiting_approval = waiting client approval
+const VIDEO_STATUS = ["to_shoot", "to_edit", "in_production", "waiting_internal", "waiting_client", "delivered"];
 const PACE = ["ahead", "on_track", "at_risk", "behind"];
 const DAY = 864e5;
 
@@ -339,6 +339,7 @@ const TOOLS = [
       "metricool: list of {schedule_id (omit to add a new week), week_start YYYY-MM-DD, week_end YYYY-MM-DD (default start + 6 days), scheduled, remove}. An item without schedule_id but with the same week_start as an existing week updates that week.",
       "todos: list of {todo_id (omit to add), text, done, remove}.",
       "updates: list of {update_id (omit to add), text, date YYYY-MM-DD (default today), remove}.",
+      "Status meanings: waiting_internal = waiting internal (Boca team) approval; waiting_client and awaiting_approval = waiting client approval.",
       "Use get_tracker first to get ids.",
     ].join(" "),
     inputSchema: S({
