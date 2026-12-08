@@ -101,6 +101,10 @@ const tov = (await call("tracker_overview", { month: "2026-12" })).data;
 const dawn = tov.clients.find((c) => c.client_id === "dawn");
 assert.equal(dawn.videos_planned, 3); assert.equal(dawn.videos_delivered, 1); assert.equal(dawn.deliverables.shoot.status, "scheduled");
 
+const vo = (await call("videos_overview", { client_id: "dawn", weeks_back: 26, weeks_ahead: 26 })).data;
+assert.ok(Array.isArray(vo.clients[0].weeks) && Array.isArray(vo.late) && Array.isArray(vo.due_next_2_weeks));
+assert.equal(vo.clients[0].client_id, "dawn");
+
 // clients
 const nc = (await call("create_client", { name: "New Co" })).data;
 await call("rename_client", { client_id: nc.client_id, name: "New Co 2" });
