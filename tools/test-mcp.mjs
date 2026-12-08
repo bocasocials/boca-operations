@@ -93,6 +93,8 @@ assert.equal(tr.video_weeks.length, 1); assert.equal(tr.video_weeks[0].delivery_
 assert.equal(tr.video_weeks[0].videos[0].status, "delivered");
 assert.equal(tr.next_week_todos[0].done, true); assert.equal(tr.next_week_todos[0].text, "Book studio B");
 assert.equal(tr.updates[0].text, "Shoot moved to Dec 9");
+assert.equal((await call("update_tracker", { client_id: "dawn", videos: [{ week_start: "2026-12-07", video_id: vid, status: "waiting_client" }], deliverables: [{ month: "2026-12", key: "designs", status: "waiting_internal" }] })).error, null);
+await call("update_tracker", { client_id: "dawn", videos: [{ week_start: "2026-12-07", video_id: vid, status: "delivered" }] });
 await call("update_tracker", { client_id: "dawn", updates: [{ update_id: tr.updates[0].update_id, remove: true }], todos: [{ todo_id: tr.next_week_todos[0].todo_id, remove: true }] });
 tr = (await call("get_tracker", { client_id: "dawn" , month: "all"})).data;
 assert.equal(tr.updates.length, 0); assert.equal(tr.next_week_todos.length, 0);

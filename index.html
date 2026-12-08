@@ -634,8 +634,8 @@ function renderClient(id,clean){
 
 /* ---------- client tracker ---------- */
 const DLV=[['contentplan','Content plan'],['scripts','Scripts'],['shoot','Shoot'],['designs','Designs'],['report','Report']];
-const DST={not_started:['Not started','#4a4a4a'],in_progress:['In progress','var(--orange)'],awaiting_approval:['Awaiting approval','#b18cff'],scheduled:['Scheduled','#4dabf7'],delivered:['Delivered','var(--lime)']};
-const VST={to_shoot:['To shoot','#4a4a4a'],to_edit:['To edit','var(--orange)'],in_production:['In production','#4dabf7'],delivered:['Delivered','var(--lime)']};
+const DST={not_started:['Not started','#4a4a4a'],in_progress:['In progress','var(--orange)'],waiting_internal:['Waiting internal approval','#b18cff'],awaiting_approval:['Waiting client approval','#ff6fd8'],scheduled:['Scheduled','#4dabf7'],delivered:['Delivered','var(--lime)']};
+const VST={to_shoot:['To shoot','#4a4a4a'],to_edit:['To edit','var(--orange)'],in_production:['In production','#4dabf7'],waiting_internal:['Waiting internal approval','#b18cff'],waiting_client:['Waiting client approval','#ff6fd8'],delivered:['Delivered','var(--lime)']};
 const PACE={ahead:['Ahead','var(--lime)'],on_track:['On track','var(--lime)'],at_risk:['At risk','var(--orange)'],behind:['Behind','var(--red)']};
 const sunday=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
@@ -669,7 +669,7 @@ function trackerStats(){
   const ids=CLIENTS.map(c=>c.id);
   const thisW=ids.flatMap(id=>TR[id].weeks.filter(w=>w.start===THISWK).flatMap(w=>w.videos.map(v=>({id,v}))));
   const late=ids.flatMap(id=>lateOf(id).map(x=>({id,...x})));
-  const aw=ids.filter(id=>dget(id,CURM,'designs').status==='awaiting_approval');
+  const aw=ids.filter(id=>['waiting_internal','awaiting_approval'].includes(dget(id,CURM,'designs').status));
   const mcOk=ids.filter(id=>{const e=mcNow(TR[id]);return e&&e.done});
   return {thisW,late,aw,mcOk,ids};
 }
@@ -742,14 +742,14 @@ function monthNav(){return `<div class="mnav"><button data-tm="-1" aria-label="P
 function trackerBoard(){
   const S=trackerStats();
   const del=S.thisW.filter(x=>x.v.status==='delivered').length;
-  const cards=[['week','Videos delivered this week',`${del}/${S.thisW.length}`,'var(--lime)'],['late','Late videos',S.late.length,S.late.length?'var(--red)':'var(--lime)'],['aw','Designs awaiting approval',S.aw.length,'#b18cff'],['mc','Scheduled in Metricool',`${S.mcOk.length}/${S.ids.length}`,'#4dabf7']];
+  const cards=[['week','Videos delivered this week',`${del}/${S.thisW.length}`,'var(--lime)'],['late','Late videos',S.late.length,S.late.length?'var(--red)':'var(--lime)'],['aw','Designs waiting approval',S.aw.length,'#b18cff'],['mc','Scheduled in Metricool',`${S.mcOk.length}/${S.ids.length}`,'#4dabf7']];
   const statCards=cards.map(([k,l,n,c])=>`<button class="stage ${st.tlist===k?'on':''}" data-tlist="${k}"><span class="lb"><span class="dot" style="--c:${c}"></span>${l}</span><span class="n">${n}</span></button>`).join('');
   let drill='';
   if(st.tlist){
     let rows=[];
     if(st.tlist==='week')rows=S.thisW.map(x=>[x.id,x.v.title,chip(VST,x.v.status)]);
     if(st.tlist==='late')rows=S.late.map(x=>[x.id,x.v.title,`<span class="late">Week of ${fmtDate(x.w.start)} · ${chip(VST,x.v.status)}</span>`]);
-    if(st.tlist==='aw')rows=S.aw.map(id=>[id,'Designs · '+mLabel(CURM),esc(dget(id,CURM,'designs').note)||chip(DST,'awaiting_approval')]);
+    if(st.tlist==='aw')rows=S.aw.map(id=>[id,'Designs · '+mLabel(CURM),chip(DST,dget(id,CURM,'designs').status)+(dget(id,CURM,'designs').note?' · '+esc(dget(id,CURM,'designs').note):'')]);
     if(st.tlist==='mc')rows=S.ids.map(id=>{const e=mcNow(TR[id]);return [id,e?'This week · '+fmtDate(e.start)+' – '+fmtDate(e.end):'This week · not added yet',e&&e.done?chip(DST,'scheduled'):'<span class="chip"><span class="dot" style="--c:var(--orange)"></span>To schedule</span>']});
     drill=`<div class="drill">${rows.length?rows.map(([id,t,r])=>`<button class="dr-row" data-client="${id}"><span class="av">${initials(cname(id))}</span><span class="dt"><b>${esc(cname(id))}</b><span>${esc(t)}</span></span><span class="dx">${r}</span></button>`).join(''):'<p class="empty" style="padding:18px 0">Nothing here.</p>'}</div>`;
   }
