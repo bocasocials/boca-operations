@@ -277,6 +277,39 @@ const TOOLS = [
     },
   },
   {
+    name: "videos_overview", title: "Video delivery overview",
+    description: "Video delivery for every client (or one), week by week, like the Videos page of the Client Tracker: for each publish week, videos delivered vs planned, the real delivery date and a state (done, late, due_soon, later). Also lists every late video and what is due in the next 2 weeks.",
+    inputSchema: S({ client_id: str("Client id or exact name (optional)"), weeks_back: { type: "integer", minimum: 0, maximum: 26, description: "Default 2" }, weeks_ahead: { type: "integer", minimum: 0, maximum: 26, description: "Default 3" } }),
+    annotations: { readOnlyHint: true },
+    async run(a, d) {
+      const [clients, tracker] = await Promise.all([d.clients(), d.tracker()]);
+      const list = a.client_id ? [findClient(clients, a.client_id)] : clients;
+      const today = isoDay(Date.now()), in7 = addDays(today, 7), in14 = addDays(today, 14), thisWeek = monday();
+      const from = addDays(thisWeek, -7 * (a.weeks_back ?? 2)), to = addDays(thisWeek, 7 * (a.weeks_ahead ?? 3));
+      const state = (w) => {
+        const n = w.videos.length, dn = w.videos.filter((v) => v.status === "delivered").length;
+        if (!n) return "empty"; if (dn === n) return "done"; if (weekLate(w)) return "late";
+        if ((w.due && w.due <= in7) || (!w.due && w.start <= thisWeek)) return "due_soon"; return "later";
+      };
+      const open = (c, w) => w.videos.filter((v) => v.status !== "delivered").map((v) => ({ client: c.name, client_id: c.id, week_start: w.start, delivery_date: w.due || null, video_id: v.id, title: v.title, status: v.status }));
+      const late = [], upcoming = [];
+      const rows = list.map((c) => {
+        const t = tracker[c.id] || blankTracker();
+        for (const w of t.weeks || []) {
+          if (weekLate(w)) late.push(...open(c, w));
+          else if (w.due ? w.due <= in14 : w.start <= addDays(thisWeek, 14)) upcoming.push(...open(c, w));
+        }
+        return {
+          client: c.name, client_id: c.id, videos_per_week: t.perWeek,
+          weeks: (t.weeks || []).filter((w) => w.start >= from && w.start <= to).sort((x, y) => x.start.localeCompare(y.start))
+            .map((w) => ({ week_start: w.start, delivery_date: w.due || null, delivered: w.videos.filter((v) => v.status === "delivered").length, planned: w.videos.length, state: state(w) })),
+        };
+      });
+      upcoming.sort((x, y) => (x.delivery_date || x.week_start).localeCompare(y.delivery_date || y.week_start));
+      return { today, this_week: thisWeek, clients: rows, late, due_next_2_weeks: upcoming };
+    },
+  },
+  {
     name: "get_tracker", title: "Get client tracker",
     description: "One client's full tracker: status, videos per week, deliverables for the month, every video week (publish week, real delivery date, ids and each video), Metricool for every week on record, next-week to-dos and all updates (with ids). Use the ids with update_tracker.",
     inputSchema: S({ client_id: str("Client id or exact name"), month: str("YYYY-MM for deliverables and video weeks (default: current month). Use \"all\" for every month.") }, ["client_id"]), annotations: { readOnlyHint: true },

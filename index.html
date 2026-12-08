@@ -277,6 +277,35 @@ textarea{min-height:84px;resize:vertical}
 .ssel{appearance:none;-webkit-appearance:none;width:auto;border-radius:99px;padding:7px 30px 7px 14px;font-size:13px;font-weight:600;color:var(--ink);background:#0d0d0d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:inset 3px 0 0 var(--c);min-height:36px;cursor:pointer}
 .ssel.done{background-color:var(--lime);color:#000;border-color:var(--lime);box-shadow:none;font-weight:700;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' fill='none' stroke-width='1.6'/%3E%3C/svg%3E")}
 .ssel option{background:#111;color:#fff}
+.tsub{margin:0 0 18px}
+.vst{cursor:default}
+.vg{min-width:760px}
+.vg th{text-align:center}.vg th:first-child{text-align:start}
+.vg th b{display:block;color:var(--ink);font-size:13px}
+.vg th.cur{color:var(--lime)}.vg th.cur b{color:var(--lime)}
+.vg td{text-align:center;padding:8px 5px}.vg td:first-child{text-align:start}
+.vg td.cur{background:#0b0b0b}
+.vg tbody tr{cursor:default}.vg tbody tr:hover td{background:transparent}.vg tbody tr:hover td.cur{background:#0b0b0b}
+.vcell{width:100%;min-height:54px;border-radius:12px;padding:6px 4px;display:grid;gap:1px;place-content:center;font-weight:400;border:1px solid #2c2c2c;background:#111}
+.vcell b{font-family:Archivo;font-weight:900;font-size:17px}
+.vcell small{font-size:11px;color:var(--mut);white-space:nowrap}
+.vcell.done{background:var(--lime);border-color:var(--lime);color:#000}.vcell.done small{color:#2b3000}
+.vcell.late{border-color:var(--red);background:#2a0e0e}.vcell.late b,.vcell.late small{color:var(--red)}
+.vcell.soon{border-color:var(--orange);background:#2a1d08}.vcell.soon b{color:var(--orange)}
+.vcell:hover{outline:2px solid #555;outline-offset:1px}
+.vnone{color:#333}
+.vlegend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:10px 0 0}
+.vlegend span{display:flex;align-items:center;gap:6px}
+.vlegend i{width:12px;height:12px;border-radius:4px;border:1px solid #2c2c2c;background:#111}
+.vlegend i.done{background:var(--lime);border-color:var(--lime)}.vlegend i.late{background:#2a0e0e;border-color:var(--red)}.vlegend i.soon{background:#2a1d08;border-color:var(--orange)}
+.vlists{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0 10px}
+@media(max-width:1000px){.vlists{grid-template-columns:minmax(0,1fr)}}
+.vlists h2 span{font-family:Inter;font-weight:600;font-size:13px;margin-inline-start:4px}
+.vli{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #1c1c1c}
+.vli:first-of-type{border-top:0}
+.vli .av{width:28px;height:28px;font-size:10px}
+.vlt{flex:1;display:grid}.vlt b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vlt small{font-size:12px;color:var(--mut)}
+.vli .ssel{flex:none}
 .tgrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
 @media(max-width:1080px){.tgrid{grid-template-columns:minmax(0,1fr)}}
 .tcol{display:grid;gap:16px}
@@ -632,10 +661,48 @@ function renderTracker(){
   document.documentElement.lang='en';nav('tracker');$('topR').innerHTML='';
   $('proto').innerHTML=lockBtn();
   st.tm=st.tm||CURM;
-  const body=st.client==='all'?trackerBoard():trackerClient(st.client);
-  app.innerHTML=`<div class="wrap agency">${railHTML('tracker')}<section>${body}</section></div>`;
+  const sub=`<div class="kinds tsub" role="tablist" aria-label="Tracker view"><button role="tab" aria-selected="${st.tview!=='videos'}" class="${st.tview!=='videos'?'on':''}" data-tview="overview">Overview</button><button role="tab" aria-selected="${st.tview==='videos'}" class="${st.tview==='videos'?'on':''}" data-tview="videos">${VICON}Videos</button></div>`;
+  const body=st.tview==='videos'?videosPage():st.client==='all'?trackerBoard():trackerClient(st.client);
+  app.innerHTML=`<div class="wrap agency">${railHTML('tracker')}<section>${sub}${body}</section></div>`;
 }
 
+/* Videos page: delivery of every client's videos, week by week */
+function videosPage(){
+  st.vwk=st.vwk||dayAfter(THISWK,-14);
+  const cols=Array.from({length:6},(_,i)=>dayAfter(st.vwk,i*7));
+  const ids=st.client==='all'?CLIENTS.map(c=>c.id):[st.client];
+  const today=TODAY_ISO,in7=dayAfter(today,7),in14=dayAfter(today,14);
+  const state=w=>{const n=w.videos.length,dn=w.videos.filter(v=>v.status==='delivered').length;
+    if(!n)return['none',dn,n];if(dn===n)return['done',dn,n];if(weekLate(w))return['late',dn,n];
+    if((w.due&&w.due<=in7)||(!w.due&&w.start<=THISWK))return['soon',dn,n];return['later',dn,n]};
+  const all=ids.flatMap(id=>(TR[id]?TR[id].weeks:[]).map(w=>({id,w})));
+  const open=x=>x.w.videos.filter(v=>v.status!=='delivered').map(v=>({id:x.id,w:x.w,v}));
+  const thisW=all.filter(x=>x.w.start===THISWK).flatMap(x=>x.w.videos);
+  const late=all.filter(x=>weekLate(x.w)).flatMap(open);
+  const dueSoon=all.filter(x=>!weekLate(x.w)&&x.w.due&&x.w.due<=in7).flatMap(open);
+  const noDate=all.filter(x=>!x.w.due&&x.w.start>=THISWK&&x.w.videos.length&&state(x.w)[0]!=='done');
+  const upcoming=all.filter(x=>!weekLate(x.w)&&(x.w.due?x.w.due<=in14:x.w.start<=dayAfter(THISWK,14))).flatMap(open)
+    .sort((a,b)=>(a.w.due||a.w.start).localeCompare(b.w.due||b.w.start));
+  const stat=(l,n,c)=>`<div class="stage vst"><span class="lb"><span class="dot" style="--c:${c}"></span>${l}</span><span class="n">${n}</span></div>`;
+  const stats=`<div class="tstats">${stat('Delivered this week',`${thisW.filter(v=>v.status==='delivered').length}/${thisW.length}`,'var(--lime)')}${stat('Late videos',late.length,late.length?'var(--red)':'var(--lime)')}${stat('Due in the next 7 days',dueSoon.length,'var(--orange)')}${stat('Weeks without delivery date',noDate.length,noDate.length?'var(--orange)':'#4a4a4a')}</div>`;
+  const head=`<tr><th>Client</th>${cols.map(c=>`<th class="${c===THISWK?'cur':''}">${c===THISWK?'This week':'Week of'}<b>${fmtDate(c)}</b></th>`).join('')}</tr>`;
+  const rows=ids.map(id=>{const c=CLIENTS.find(x=>x.id===id);if(!c||!TR[id])return '';const lc=lateOf(id).length;
+    return `<tr><td><span class="cn"><span class="av">${initials(c.name)}</span><span><b>${esc(c.name)}</b><small>${lc?`<span style="color:var(--red)">${lc} late</span>`:`<span class="muted">${TR[id].perWeek} / week</span>`}</small></span></span></td>${cols.map(col=>{
+      const w=TR[id].weeks.find(x=>x.start===col);if(!w||!w.videos.length)return `<td class="${col===THISWK?'cur':''}"><span class="vnone">—</span></td>`;
+      const[k,dn,n]=state(w);
+      return `<td class="${col===THISWK?'cur':''}"><button class="vcell ${k}" data-vcell="${id}|${w.start}" title="${esc(c.name)} · week of ${rng(w.start)}"><b>${dn}/${n}${k==='done'?' ✓':''}</b><small>${k==='late'?'Late · ':''}${w.due?'Deliv. '+fmtDate(w.due):'No date'}</small></button></td>`}).join('')}</tr>`}).join('');
+  const vrow=x=>{const c=CLIENTS.find(y=>y.id===x.id);return `<div class="vli"><span class="av">${initials(c?c.name:'?')}</span><span class="vlt"><b>${esc(x.v.title)||'<span class="muted">Untitled video</span>'}</b><small>${esc(c?c.name:'')} · week of ${fmtDate(x.w.start)} · ${x.w.due?'delivery '+fmtDate(x.w.due):'<span style="color:var(--orange)">no delivery date</span>'}</small></span>${sel(VST,x.v.status,`data-vsc="${x.id}|${x.w.start}|${x.v.id}" aria-label="Video status"`)}<button class="ghost" data-vcell="${x.id}|${x.w.start}" aria-label="Open week">›</button></div>`};
+  return `<div class="head"><h1>${st.client==='all'?'Video delivery':esc(cname(st.client))+' videos'}</h1></div>
+    <p class="sub">Week of ${rng(THISWK)}</p>
+    ${stats}
+    <div class="bhead"><h2>Week by week</h2><div class="mnav"><button data-vwk="-4" aria-label="Earlier weeks">‹</button><button data-vwk="4" aria-label="Later weeks">›</button>${st.vwk!==dayAfter(THISWK,-14)?'<button class="ghost" data-vwk="0">Today</button>':''}</div></div>
+    <div class="scroll"><table class="tb vg"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+    <div class="vlegend"><span><i class="done"></i>All delivered</span><span><i class="soon"></i>Due soon</span><span><i class="late"></i>Late</span><span><i class="later"></i>Coming later</span></div>
+    <div class="vlists">
+      <div class="panel"><h2>Late <span class="muted">${late.length}</span></h2>${late.length?late.map(vrow).join(''):'<p class="muted small">Nothing late. 🎉</p>'}</div>
+      <div class="panel"><h2>Coming up · next 2 weeks <span class="muted">${upcoming.length}</span></h2>${upcoming.length?(st.vall?upcoming:upcoming.slice(0,8)).map(vrow).join('')+(upcoming.length>8?`<button class="ghost addv" data-vall="1">${st.vall?'Show less':'Show all ('+upcoming.length+')'}</button>`:''):'<p class="muted small">Nothing due in the next 2 weeks.</p>'}</div>
+    </div>`;
+}
 function monthNav(){return `<div class="mnav"><button data-tm="-1" aria-label="Previous month">‹</button><b>${mLabel(st.tm)}</b><button data-tm="1" aria-label="Next month">›</button>${st.tm!==CURM?'<button class="ghost" data-tm="0">Today</button>':''}</div>`}
 
 function trackerBoard(){
@@ -709,6 +776,11 @@ document.addEventListener('click',e=>{
   if(e.target.closest('button')&&e.target.closest('button').dataset.client)return;
   const tr=e.target.closest('tr[data-client]');if(tr){st.client=tr.dataset.client;st.tm=CURM;renderTracker();scrollTo(0,0);return}
   const b=e.target.closest('button');if(!b)return;const d=b.dataset,T=TR[st.client];
+  if(d.tview){st.tview=d.tview;renderTracker();return}
+  if(d.vall){st.vall=!st.vall;renderTracker();return}
+  if(d.vwk){st.vwk=d.vwk==='0'?dayAfter(THISWK,-14):dayAfter(st.vwk||dayAfter(THISWK,-14),(+d.vwk)*7);renderTracker();return}
+  if(d.vcell){const[cid,start]=d.vcell.split('|');st.client=cid;st.tview='overview';st.tm=wkMonth({start});st.wopen=start;renderTracker();
+    const el=document.querySelector(`[data-wk="${start}"]`);if(el)el.scrollIntoView({block:'center'});return}
   if(d.tlist){st.tlist=st.tlist===d.tlist?null:d.tlist;renderTracker();return}
   if(d.tm!==undefined){st.tm=d.tm==='0'?CURM:monthAdd(st.tm,+d.tm);renderTracker();return}
   if(d.wk){st.wopen=st.wopen===d.wk?null:d.wk;renderTracker();return}
@@ -729,7 +801,10 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(location.hash.slice(1)==='tracker'&&e.key==='Enter'&&e.target.matches('tr[data-client]')){st.client=e.target.dataset.client;st.tm=CURM;renderTracker()}});
 document.addEventListener('change',e=>{
-  if(location.hash.slice(1)!=='tracker')return;const t=e.target,d=t.dataset,T=TR[st.client];if(!T)return;
+  if(location.hash.slice(1)!=='tracker')return;const t=e.target,d=t.dataset;
+  if(d.vsc){const[cid,ws,vid]=d.vsc.split('|');const w=TR[cid]&&TR[cid].weeks.find(x=>x.start===ws);const v=w&&w.videos.find(x=>x.id===vid);
+    if(v){v.status=t.value;tsave(cid);renderTracker()}return}
+  const T=TR[st.client];if(!T)return;
   const mo=()=>(T.months[st.tm]=T.months[st.tm]||{});
   if(d.dst){const o=mo();o[d.dst]=Object.assign({status:'not_started',note:''},o[d.dst],{status:t.value});tsave();renderTracker()}
   if(d.dnote!==undefined&&t.matches('[data-dnote]')){const o=mo();o[d.dnote]=Object.assign({status:'not_started',note:''},o[d.dnote],{note:t.value});tsave()}
