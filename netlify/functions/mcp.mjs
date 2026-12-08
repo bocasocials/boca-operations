@@ -302,7 +302,7 @@ const TOOLS = [
         return {
           client: c.name, client_id: c.id, videos_per_week: t.perWeek,
           weeks: (t.weeks || []).filter((w) => w.start >= from && w.start <= to).sort((x, y) => x.start.localeCompare(y.start))
-            .map((w) => ({ week_start: w.start, delivery_date: w.due || null, delivered: w.videos.filter((v) => v.status === "delivered").length, planned: w.videos.length, state: state(w) })),
+            .map((w) => ({ week_start: w.start, delivery_date: w.due || null, delivered: w.videos.filter((v) => v.status === "delivered").length, planned: w.videos.length, state: state(w), videos: w.videos.map((v) => ({ video_id: v.id, title: v.title, status: v.status })) })),
         };
       });
       upcoming.sort((x, y) => (x.delivery_date || x.week_start).localeCompare(y.delivery_date || y.week_start));
