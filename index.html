@@ -249,7 +249,8 @@ textarea{min-height:84px;resize:vertical}
 </style>
 <style>
 .sub{color:var(--mut);margin:6px 0 0;font-weight:600;font-size:14px}
-.tstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 8px}
+.tstats.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 8px}
 @media(max-width:900px){.tstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .drill{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;margin-bottom:8px;display:grid}
 .dr-row{display:flex;align-items:center;gap:12px;border:0;border-radius:12px;text-align:start;font-weight:400;padding:8px 10px}
@@ -272,7 +273,10 @@ textarea{min-height:84px;resize:vertical}
 .cn{display:flex;align-items:center;gap:10px}.cn>span:last-child{display:grid}.cn b{font-weight:700;white-space:nowrap}.cn small{font-size:12px;font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;color:#d8d8d8}
 .vb{display:inline-flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
-.vbt{width:44px;height:5px;border-radius:3px;background:#2a2a2a;overflow:hidden}.vbt i{display:block;height:100%;background:var(--lime)}
+.sb{display:inline-flex;gap:2px;min-width:44px}
+.sb i{flex:1;min-width:8px;max-width:22px;height:6px;border-radius:2px}
+.appr{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;color:#000}
+.appr.wi{background:#b18cff}.appr.wc{background:#ff6fd8}
 .av.big{width:44px;height:44px;border-radius:13px;font-size:15px;background:var(--lime);color:#000}
 .ssel{appearance:none;-webkit-appearance:none;width:auto;border-radius:99px;padding:7px 30px 7px 14px;font-size:13px;font-weight:600;color:var(--ink);background:#0d0d0d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:inset 3px 0 0 var(--c);min-height:36px;cursor:pointer}
 .ssel.done{background-color:var(--lime);color:#000;border-color:var(--lime);box-shadow:none;font-weight:700;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' fill='none' stroke-width='1.6'/%3E%3C/svg%3E")}
@@ -287,6 +291,11 @@ textarea{min-height:84px;resize:vertical}
 .vg td.cur{background:#0b0b0b}
 .vg tbody tr{cursor:default}.vg tbody tr:hover td{background:transparent}.vg tbody tr:hover td.cur{background:#0b0b0b}
 .vcell{width:100%;min-height:54px;border-radius:12px;padding:6px 4px;display:grid;gap:1px;place-content:center;font-weight:400;border:1px solid #2c2c2c;background:#111}
+.vcell .sb{justify-content:center;margin:2px auto 1px;min-width:0}.vcell .sb i{min-width:6px;max-width:12px;height:5px}
+.vcell.done .sb{display:none}
+.vcell.review{border-color:#b18cff;background:#1d1430}.vcell.review b{color:#b18cff}
+.vcell.client{border-color:#ff6fd8;background:#2a1024}.vcell.client b{color:#ff6fd8}
+.vlegend i.review{background:#1d1430;border-color:#b18cff}.vlegend i.client{background:#2a1024;border-color:#ff6fd8}
 .vcell b{font-family:Archivo;font-weight:900;font-size:17px}
 .vcell small{font-size:11px;color:var(--mut);white-space:nowrap}
 .vcell.done{background:var(--lime);border-color:var(--lime);color:#000}.vcell.done small{color:#2b3000}
@@ -663,7 +672,10 @@ const weekLate=w=>w.due?w.due<iso(new Date()):w.start<THISWK;
 const lateOf=id=>TR[id].weeks.filter(weekLate).flatMap(w=>w.videos.filter(v=>v.status!=='delivered').map(v=>({v,w})));
 const chip=(map,k)=>`<span class="chip"><span class="dot" style="--c:${map[k][1]}"></span>${map[k][0]}</span>`;
 const sel=(map,k,attrs)=>`<select class="ssel${k==='delivered'?' done':''}" style="--c:${map[k][1]}" ${attrs}>${Object.entries(map).map(([v,[l]])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select>`;
-const vbar=(a,b)=>`<span class="vb"><span class="vbt"><i style="width:${b?Math.round(a/b*100):0}%"></i></span><span>${a}/${b}</span></span>`;
+const VORDER=['delivered','waiting_client','waiting_internal','in_production','to_edit','to_shoot'];
+const segs=vids=>vids.slice().sort((a,b)=>VORDER.indexOf(a.status)-VORDER.indexOf(b.status)).map(v=>`<i style="background:${(VST[v.status]||VST.to_shoot)[1]}" title="${esc(v.title||'Video')}: ${(VST[v.status]||VST.to_shoot)[0]}"></i>`).join('');
+const vbar=(vids,compact)=>{const n=vids.length,dn=vids.filter(v=>v.status==='delivered').length,wi=vids.filter(v=>v.status==='waiting_internal').length,wc=vids.filter(v=>v.status==='waiting_client').length;
+  return `<span class="vb"><span class="sb">${segs(vids)}</span><span>${dn}/${n}</span>${compact?'':wi?`<span class="appr wi">${wi} internal</span>`:''}${compact?'':wc?`<span class="appr wc">${wc} client</span>`:''}</span>`};
 
 function trackerStats(){
   const ids=CLIENTS.map(c=>c.id);
@@ -691,6 +703,7 @@ function videosPage(){
   const today=TODAY_ISO,in7=dayAfter(today,7),in14=dayAfter(today,14);
   const state=w=>{const n=w.videos.length,dn=w.videos.filter(v=>v.status==='delivered').length;
     if(!n)return['none',dn,n];if(dn===n)return['done',dn,n];if(weekLate(w))return['late',dn,n];
+    if(w.videos.some(v=>v.status==='waiting_internal'))return['review',dn,n];if(w.videos.some(v=>v.status==='waiting_client'))return['client',dn,n];
     if((w.due&&w.due<=in7)||(!w.due&&w.start<=THISWK))return['soon',dn,n];return['later',dn,n]};
   const allWeeks=ids.flatMap(id=>(TR[id]?TR[id].weeks:[]).map(w=>({id,w})));
   const vidsOf=x=>x.w.videos.map(v=>({id:x.id,w:x.w,v}));
@@ -701,14 +714,15 @@ function videosPage(){
   const noDate=allWeeks.filter(x=>!x.w.due&&x.w.start>=THISWK&&x.w.videos.length&&state(x.w)[0]!=='done');
   const upcoming=allWeeks.filter(x=>!weekLate(x.w)&&(x.w.due?x.w.due<=in14:x.w.start<=dayAfter(THISWK,14))).flatMap(vidsOf).filter(isOpen);
   const inRange=allWeeks.filter(x=>x.w.start>=cols[0]&&x.w.start<=cols[5]).flatMap(vidsOf);
+  const inRev=allWeeks.flatMap(vidsOf).filter(x=>x.v.status==='waiting_internal'),inCli=allWeeks.flatMap(vidsOf).filter(x=>x.v.status==='waiting_client');
   const stat=(l,n,c)=>`<div class="stage vst"><span class="lb"><span class="dot" style="--c:${c}"></span>${l}</span><span class="n">${n}</span></div>`;
-  const stats=`<div class="tstats">${stat('Delivered this week',`${thisW.filter(v=>v.status==='delivered').length}/${thisW.length}`,'var(--lime)')}${stat('Late videos',late.length,late.length?'var(--red)':'var(--lime)')}${stat('Due in the next 7 days',dueSoon.length,'var(--orange)')}${stat('Weeks without delivery date',noDate.length,noDate.length?'var(--orange)':'#4a4a4a')}</div>`;
+  const stats=`<div class="tstats six">${stat('Delivered this week',`${thisW.filter(v=>v.status==='delivered').length}/${thisW.length}`,'var(--lime)')}${stat('Late videos',late.length,late.length?'var(--red)':'var(--lime)')}${stat('Due in the next 7 days',dueSoon.length,'var(--orange)')}${stat('Waiting internal approval',inRev.length,inRev.length?'#b18cff':'#4a4a4a')}${stat('Waiting client approval',inCli.length,inCli.length?'#ff6fd8':'#4a4a4a')}${stat('Weeks without delivery date',noDate.length,noDate.length?'var(--orange)':'#4a4a4a')}</div>`;
   const head=`<tr><th>Client</th>${cols.map(c=>`<th class="${c===THISWK?'cur':''}">${c===THISWK?'This week':'Week of'}<b>${fmtDate(c)}</b></th>`).join('')}</tr>`;
   const rows=ids.map(id=>{const c=CLIENTS.find(x=>x.id===id);if(!c||!TR[id])return '';const lc=lateOf(id).length;
     return `<tr><td><span class="cn"><span class="av">${initials(c.name)}</span><span><b>${esc(c.name)}</b><small>${lc?`<span style="color:var(--red)">${lc} late</span>`:`<span class="muted">${TR[id].perWeek} / week</span>`}</small></span></span></td>${cols.map(col=>{
       const w=TR[id].weeks.find(x=>x.start===col);if(!w||!w.videos.length)return `<td class="${col===THISWK?'cur':''}"><span class="vnone">—</span></td>`;
       const[k,dn,n]=state(w),key=id+'|'+w.start;
-      return `<td class="${col===THISWK?'cur':''}"><button class="vcell ${k} ${st.vsel===key?'sel':''}" data-vcell="${key}" aria-expanded="${st.vsel===key}" title="Show the videos of ${esc(c.name)} · week of ${rng(w.start)}"><b>${dn}/${n}${k==='done'?' ✓':''}</b><small>${k==='late'?'Late · ':''}${w.due?'Deliv. '+fmtDate(w.due):'No date'}</small></button></td>`}).join('')}</tr>`}).join('');
+      return `<td class="${col===THISWK?'cur':''}"><button class="vcell ${k} ${st.vsel===key?'sel':''}" data-vcell="${key}" aria-expanded="${st.vsel===key}" title="Show the videos of ${esc(c.name)} · week of ${rng(w.start)}"><b>${dn}/${n}${k==='done'?' ✓':''}</b><span class="sb">${segs(w.videos)}</span><small>${k==='late'?'Late · ':''}${w.due?'Deliv. '+fmtDate(w.due):'No date'}</small></button></td>`}).join('')}</tr>`}).join('');
   // the week opened from the board, right under it
   let weekBox='';
   if(st.vsel){const[cid,ws]=st.vsel.split('|');const c=CLIENTS.find(x=>x.id===cid);const w=c&&TR[cid]&&TR[cid].weeks.find(x=>x.start===ws);
@@ -718,7 +732,7 @@ function videosPage(){
         ${w.videos.map(v=>`<div class="vr"><input class="note-in" data-vtc="${key}|${v.id}" value="${esc(v.title)}" placeholder="Video title" aria-label="Video title">${sel(VST,v.status,`data-vsc="${key}|${v.id}" aria-label="Video status"`)}<button class="ghost" data-vdelc="${key}|${v.id}" aria-label="Remove video">×</button></div>`).join('')}
         <div class="ph" style="margin-top:6px"><button class="ghost addv" data-vaddc="${key}">+ Add video</button><button class="ghost" data-vopen="${key}">Open in ${esc(c.name)}’s tracker ›</button></div></div>`}}
   // every video, with its progress
-  const F=[['all','All',inRange],['late','Late',late],['upcoming','Coming up',upcoming],['progress','In progress',inRange.filter(isOpen)],['delivered','Delivered',inRange.filter(x=>!isOpen(x))]];
+  const F=[['all','All',inRange],['late','Late',late],['upcoming','Coming up',upcoming],['review','Waiting internal',inRev],['clientok','Waiting client',inCli],['progress','In progress',inRange.filter(isOpen)],['delivered','Delivered',inRange.filter(x=>!isOpen(x))]];
   const cur=F.find(f=>f[0]===st.vf)||F[0];
   const list=cur[2].slice().sort((a,b)=>(a.w.due||a.w.start).localeCompare(b.w.due||b.w.start)||a.w.start.localeCompare(b.w.start));
   const lrow=x=>{const c=CLIENTS.find(y=>y.id===x.id),lt=weekLate(x.w)&&isOpen(x),key=x.id+'|'+x.w.start;
@@ -731,9 +745,9 @@ function videosPage(){
     ${stats}
     <div class="bhead"><h2>Week by week</h2><span class="muted small">Click a week to see its videos</span><div class="mnav"><button data-vwk="-4" aria-label="Earlier weeks">‹</button><button data-vwk="4" aria-label="Later weeks">›</button>${st.vwk!==dayAfter(THISWK,-14)?'<button class="ghost" data-vwk="0">Today</button>':''}</div></div>
     <div class="scroll"><table class="tb vg"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-    <div class="vlegend"><span><i class="done"></i>All delivered</span><span><i class="soon"></i>Due soon</span><span><i class="late"></i>Late</span><span><i class="later"></i>Coming later</span></div>
+    <div class="vlegend"><span><i class="done"></i>All delivered</span><span><i class="review"></i>Waiting internal approval</span><span><i class="client"></i>Waiting client approval</span><span><i class="soon"></i>Due soon</span><span><i class="late"></i>Late</span><span><i class="later"></i>Coming later</span></div>
     ${weekBox}
-    <div class="bhead"><h2>All videos</h2><span class="muted small">${st.vf==='late'||st.vf==='upcoming'?'':'Weeks of '+fmtDate(cols[0])+' – '+fmtDate(dayAfter(cols[5],6))}</span></div>
+    <div class="bhead"><h2>All videos</h2><span class="muted small">${['late','upcoming','review','clientok'].includes(st.vf)?'':'Weeks of '+fmtDate(cols[0])+' – '+fmtDate(dayAfter(cols[5],6))}</span></div>
     <div class="vfil">${F.map(([k,l,arr])=>`<button class="${st.vf===k?'on':''} ${k==='late'&&arr.length?'warn':''}" data-vf="${k}">${l}<span>${arr.length}</span></button>`).join('')}</div>
     ${list.length?`<div class="scroll"><table class="tb vtab"><thead><tr><th>Video</th><th>Client</th><th>Publish week</th><th>Delivery</th><th>Status</th></tr></thead><tbody>${list.map(lrow).join('')}</tbody></table></div>`:'<p class="empty" style="padding:24px 0">No videos here.</p>'}`;
 }
@@ -758,7 +772,7 @@ function trackerBoard(){
     return `<tr data-client="${c.id}" tabindex="0">
       <td><span class="cn"><span class="av">${initials(c.name)}</span><span><b>${esc(c.name)}</b><small style="color:${PACE[T.pace][1]}">${PACE[T.pace][0]}${late?` · <span style="color:var(--red)">${late} late</span>`:''}</small></span></span></td>
       ${DLV.map(([k])=>`<td>${chip(DST,dget(c.id,st.tm,k).status)}</td>`).join('')}
-      <td>${T.perWeek?vbar(vids.filter(v=>v.status==='delivered').length,vids.length):'<span class="muted small">No videos</span>'}</td>
+      <td>${T.perWeek?vbar(vids,true):'<span class="muted small">No videos</span>'}</td>
 </tr>`}).join('');
   return `<div class="head"><h1>Client Tracker</h1></div>
     <p class="sub">Week of ${rng(THISWK)}</p>
@@ -772,7 +786,7 @@ function trackerClient(id){
   const ws=weeksIn(id,m),vids=ws.flatMap(w=>w.videos);
   const dl=DLV.map(([k,l])=>{const d=dget(id,m,k);return `<div class="dlr"><span class="dll">${l}</span>${sel(DST,d.status,`data-dst="${k}" aria-label="${l} status"`)}<input class="note-in" data-dnote="${k}" value="${esc(d.note)}" placeholder="Add a note" aria-label="${l} note"></div>`}).join('');
   const weeks=ws.length?ws.map(w=>{const open=st.wopen===w.start,dn=w.videos.filter(v=>v.status==='delivered').length,late=weekLate(w)&&dn<w.videos.length;
-    return `<div class="wk ${open?'open':''}"><button class="wkb" data-wk="${w.start}" aria-expanded="${open}"><span class="wkt"><b>Week of ${rng(w.start)}${w.start===THISWK?' <span class="now">This week</span>':''}</b><span class="${late?'late':''}">${late?'Late · ':''}${w.due?'Delivery '+fmtDate(w.due):'No delivery date yet'}</span></span>${vbar(dn,w.videos.length)}<span class="chev">›</span></button>
+    return `<div class="wk ${open?'open':''}"><button class="wkb" data-wk="${w.start}" aria-expanded="${open}"><span class="wkt"><b>Week of ${rng(w.start)}${w.start===THISWK?' <span class="now">This week</span>':''}</b><span class="${late?'late':''}">${late?'Late · ':''}${w.due?'Delivery '+fmtDate(w.due):'No delivery date yet'}</span></span>${vbar(w.videos)}<span class="chev">›</span></button>
       <div class="wkv"><label class="wdue">${CAL}<span>Delivery date</span><input type="date" data-wdue="${w.start}" value="${esc(w.due||'')}" aria-label="Delivery date for the week of ${rng(w.start)}">${w.due?`<button type="button" class="ghost" data-wdueclr="${w.start}" aria-label="Clear delivery date">Clear</button>`:''}</label>${w.videos.map(v=>`<div class="vr"><input class="note-in" data-vtitle="${v.id}" data-w="${w.start}" value="${esc(v.title)}" placeholder="Video title" aria-label="Video title">${sel(VST,v.status,`data-vst="${v.id}" data-w="${w.start}" aria-label="Video status"`)}<button class="ghost" data-vdel="${v.id}" data-w="${w.start}" aria-label="Remove video">×</button></div>`).join('')}
       <button class="ghost addv" data-vadd="${w.start}">+ Add video</button></div></div>`}).join(''):`<p class="muted small" style="margin:6px 0 0">${T.perWeek?'No video weeks planned for this month.':'This client has no weekly videos.'}</p>`;
   const all=sched(T).slice().sort((a,b)=>a.start.localeCompare(b.start));
